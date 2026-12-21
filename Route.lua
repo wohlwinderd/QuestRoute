@@ -1408,6 +1408,11 @@ local function loopOrder(start, finish, nodes)
 		end
 		if not improved then break end
 	end
+	-- a loop back to where you stand is as long either way round: start with the nearer end
+	if finish and start and n >= 2 and dist(start, finish) < 1 and dist(start, seq[n]) + 0.5 < dist(start, seq[1]) then
+		local l, r = 1, n
+		while l < r do seq[l], seq[r] = seq[r], seq[l]; l, r = l + 1, r - 1 end
+	end
 	return seq
 end
 
