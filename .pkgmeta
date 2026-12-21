@@ -1,2 +1,4 @@
 # Packager settings: CurseForge / WoWInterface / Wago via BigWigsMods/packager
 package-as: QuestRoute
+ignore:
+  - .github

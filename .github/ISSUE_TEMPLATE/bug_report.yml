@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in QuestRoute is broken or behaves wrongly
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve QuestRoute. The more detail you give, the faster it can be fixed.
+  - type: input
+    id: addon_version
+    attributes:
+      label: QuestRoute version
+      description: Shown on the addon list at character select, or in CurseForge.
+      placeholder: e.g. 1.18.0
+    validations:
+      required: true
+  - type: input
+    id: game_build
+    attributes:
+      label: Game build
+      description: "In game, type: /dump GetBuildInfo()  and paste the result."
+      placeholder: e.g. 1.60.1 (build 70862)
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+  - type: textarea
+    id: lua_error
+    attributes:
+      label: Lua error text
+      description: If you got an error popup, paste the full text. A tool such as BugSack helps. Turn on script errors with  /console scriptErrors 1
+      render: text
+  - type: textarea
+    id: other
+    attributes:
+      label: Other addons and extra notes
+      description: Other addons that might interact with QuestRoute, screenshots, class and level, zone.

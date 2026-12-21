@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an idea or improvement for QuestRoute
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like QuestRoute to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What problem does it solve for you?
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Examples, mockups, links.
