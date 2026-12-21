@@ -1338,6 +1338,7 @@ local LOOP = {
 	HUB_YD = 150,      -- turn-ins this close to you: you are at the hub
 	ON_WAY_YD = 100,   -- a turn-in costing less than this detour is handed in on the way
 	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
+	CROSS_ZONE_YD = 2500, -- a turn-in this close counts for the hub even over a zone border
 	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
 }
 Route.LOOP = LOOP
@@ -1491,7 +1492,7 @@ local function turninPoint(s)
 	local F = ns.Forever
 	local pts = F and F.FinisherPoints and F.FinisherPoints(qid) or {}
 	for _, p in ipairs(pts) do
-		if located(p) and sameZone(s, p) then
+		if located(p) and (sameZone(s, p) or dist(s, p) <= LOOP.CROSS_ZONE_YD) then
 			local d = dist(s, p)
 			if d < bd then best, bd = p, d end
 		end
@@ -1696,7 +1697,8 @@ function Route.Plan(player, stops, opts)
 	for _, t in ipairs(laterT) do spots[#spots + 1] = { wx = t.wx, wy = t.wy, inst = t.inst, mapID = t.mapID, zoneID = t.zoneID, x = t.x, y = t.y, contMap = t.contMap, ref = t } end
 	for _, d in ipairs(dos) do
 		local p = turninPoint(d)
-		if p and located(p) and sameZone(d, p) then
+		-- the turn-in can be just over a zone border (Alterac objectives, Tarren Mill turn-ins)
+		if p and located(p) and (sameZone(d, p) or dist(d, p) <= LOOP.CROSS_ZONE_YD) then
 			spots[#spots + 1] = { wx = p.wx, wy = p.wy, inst = p.inst, mapID = p.mapID, zoneID = p.zoneID, x = p.x, y = p.y, contMap = p.contMap, ref = d, future = true }
 		end
 	end
