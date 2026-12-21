@@ -62,13 +62,13 @@ PAGES = {
 		id = "selectfirst",
 		title = "Selected quest first",
 		target = "guide",
-		text = "If you select a quest in the quest log or on the objective tracker (or super-track it, including from Questie’s tracker), that quest’s next step becomes NOW — even if it is in another zone. The distance and zone are shown there.\n\nClicking away, or finishing the quest, returns to the normal route. Class and level rules and quest chains are still respected. /qroute selectfirst on|off (on by default).",
+		text = "If you select a quest in the quest log or on the objective tracker (or super-track it, including from Questie’s tracker), that quest’s next step becomes NOW — even if it is in another zone. The distance and zone are shown there.\n\nClicking away, or finishing the quest, returns to the normal route. Class and level rules and quest chains are still respected. /qroute selectfirst on||off (on by default).",
 	},
 	{
 		id = "item",
 		title = "Item and hearth button",
 		target = "item",
-		text = "When the current step needs a quest item, or suggests your hearthstone (or a hearth toy you own), a button appears next to the NOW step with the icon, count and cooldown. Click it to use the item without opening your bags.\n\nA key bind is in Key Bindings > AddOns > QuestRoute: “QuestRoute: use step item”. The button is only set up out of combat. /qroute itembutton on|off.",
+		text = "When the current step needs a quest item, or suggests your hearthstone (or a hearth toy you own), a button appears next to the NOW step with the icon, count and cooldown. Click it to use the item without opening your bags.\n\nA key bind is in Key Bindings > AddOns > QuestRoute: “QuestRoute: use step item”. The button is only set up out of combat. /qroute itembutton on||off.",
 	},
 	{
 		id = "arrow",
@@ -86,25 +86,25 @@ PAGES = {
 		id = "nearby",
 		title = "Nearby and nameplates",
 		target = "nearby",
-		text = "The Nearby button (or /qroute nearby) lists quests you could pick up around you, from game offers and places you have learned.\n\nMobs you still need can show a quest icon on their nameplate, with a count (3/7). /qroute plates on|off, /qroute plates counts, /qroute plates size.",
+		text = "The Nearby button (or /qroute nearby) lists quests you could pick up around you, from game offers and places you have learned.\n\nMobs you still need can show a quest icon on their nameplate, with a count (3/7). /qroute plates on||off, /qroute plates counts, /qroute plates size.",
 	},
 	{
 		id = "class",
 		title = "Class quests and travel",
 		target = "guide",
-		text = "A quest for your class leads the route when its next step is in your zone and you are the level for it. It never pulls you out of the zone, and never offers another class’s quests. /qroute classfirst.\n\nThe guide also suggests a zone about three levels below you (Relaxed, the default) so kills and turn-ins stay manageable. /qroute difficulty relaxed|normal|challenging changes how hard you want your questing: Normal is about 1–2 levels below you or at your level, Challenging is at or a little above. The suggestion is in the guide footer and is used when ordering quests (your selected quest and your class quests still come first).\n\nFor long legs, QuestRoute can suggest flights you have learned, boats, zeppelins, the tram, lifts, portals and your hearth. Walking times use Shortest Path Forever’s public API, or Polestar, when one of those is installed. /qroute travel, /qroute paths.",
+		text = "A quest for your class leads the route when its next step is in your zone and you are the level for it. It never pulls you out of the zone, and never offers another class’s quests. /qroute classfirst.\n\nThe guide also suggests a zone about three levels below you (Relaxed, the default) so kills and turn-ins stay manageable. /qroute difficulty relaxed||normal||challenging changes how hard you want your questing: Normal is about 1–2 levels below you or at your level, Challenging is at or a little above. The suggestion is in the guide footer and is used when ordering quests (your selected quest and your class quests still come first).\n\nFor long legs, QuestRoute can suggest flights you have learned, boats, zeppelins, the tram, lifts, portals and your hearth. Walking times use Shortest Path Forever’s public API, or Polestar, when one of those is installed. /qroute travel, /qroute paths.",
 	},
 	{
 		id = "look",
 		title = "Look, fonts and Questie",
 		target = "guide",
-		text = "The default “native” look is the calm clean panel, or ElvUI / Tukui media when those addons are loaded; /qroute skin blizzard brings back Blizzard’s own frame. /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|clean|blizzard|elvui|tukui, /qroute font.\n\nIf Questie is loaded, our map pins hide where Questie already shows a quest (the route line stays), and our nameplate icons are offset so they don’t sit on Questie’s. /qroute questiepins auto|show|hide, /qroute questieplates offset|hide|show. Questie is not required.",
+		text = "The default “native” look is the calm clean panel, or ElvUI / Tukui media when those addons are loaded; /qroute skin blizzard brings back Blizzard’s own frame. /qroute theme native||class||blue||dark||horde||parchment, /qroute skin auto||clean||blizzard||elvui||tukui, /qroute font.\n\nIf Questie is loaded, our map pins hide where Questie already shows a quest (the route line stays), and our nameplate icons are offset so they don’t sit on Questie’s. /qroute questiepins auto||show||hide, /qroute questieplates offset||hide||show. Questie is not required.",
 	},
 	{
 		id = "menu",
 		title = "Menu, options and commands",
 		target = "minimap",
-		text = "Right-click the minimap button for a menu of common toggles (the menu opens beside the button). /qroute config opens the options panel (settings are split into tabs: General, Map & Arrow, Quests, Nameplates, Automation and Advanced); /qroute help and /qroute commands list every slash command. /qroute difficulty relaxed|normal|challenging sets how hard you want your quests, and the guide footer shows a suggested zone.\n\nType /qroute tutorial any time to see this tour again. That’s everything — click Finish, or Skip tutorial, when you are ready to play.",
+		text = "Right-click the minimap button for a menu of common toggles (the menu opens beside the button). /qroute config opens the options panel (settings are split into tabs: General, Map & Arrow, Quests, Nameplates, Automation and Advanced); /qroute help and /qroute commands list every slash command. /qroute difficulty relaxed||normal||challenging sets how hard you want your quests, and the guide footer shows a suggested zone.\n\nType /qroute tutorial any time to see this tour again. That’s everything — click Finish, or Skip tutorial, when you are ready to play.",
 	},
 }
 

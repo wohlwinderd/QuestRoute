@@ -62,7 +62,7 @@ local SECTIONS = {
 			{ "legs", "Guide-style legs", "Plan hub by hub: pick up everything at a quest hub, do the area's objectives in one loop, then turn in. The current step only changes when you make progress or leave the area. /qroute legs", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
 			{ "hubFirst", "Finish town turn-ins first", "In a town or quest hub, every nearby turn-in and pick-up comes before field quests. /qroute hub", function() ns.RequestUpdate(0, true) end },
 			{ "classFirst", "Class quests first", "Quests for your class lead the route when their next step is in your zone and you are the level for them. In a town they go first among the town's steps; never another class's quests. /qroute classfirst", function() ns.RequestUpdate(0, true) end },
-			{ "objAll", "List every quest, not just tracked ones", "Applies when the objective tracker is set to QuestRoute. Off lists only quests on the game's watch list. /qroute objectives all|watched", function() ns.UI.Refresh(true) end },
+			{ "objAll", "List every quest, not just tracked ones", "Applies when the objective tracker is set to QuestRoute. Off lists only quests on the game's watch list. /qroute objectives all||watched", function() ns.UI.Refresh(true) end },
 			{ "selectFirst", "Selected quest first", "Selecting a quest in the quest log, the objective tracker, or Questie's tracker makes that quest the NOW step, even if it is in another zone. /qroute selectfirst", function() ns.RequestUpdate(0, true) end },
 		},
 	},
@@ -605,7 +605,7 @@ local function layoutOptions(p)
 		local show = (activeSection == "quests")
 		if show and ns.Zones and ns.Zones.Line then
 			local line = ns.Zones.Line()
-			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed|normal|challenging)") or "Suggested zone depends on your level, faction and difficulty.")
+			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed||normal||challenging)") or "Suggested zone depends on your level, faction and difficulty.")
 		else
 			p.suggestNote:SetText("")
 		end
@@ -860,7 +860,7 @@ local function build()
 	diff:SetScript("OnEnter", function(self)
 		local info = ns.Zones and ns.Zones.Info and ns.Zones.Info()
 		local tip = (info and info.desc) or ""
-		tip = tip .. " Click to cycle Relaxed, Normal and Challenging. /qroute difficulty relaxed|normal|challenging"
+		tip = tip .. " Click to cycle Relaxed, Normal and Challenging. /qroute difficulty relaxed||normal||challenging"
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(tip, 1, 1, 1, 1, true)
 		GameTooltip:Show()
@@ -1067,12 +1067,12 @@ local function build()
 	local extra = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if extra.SetWordWrap then extra:SetWordWrap(true) end
 	extra:SetJustifyH("LEFT")
-	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|clean|blizzard|elvui|tukui.")
+	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green||yellow.  Difficulty: /qroute difficulty relaxed||normal||challenging.  Look: /qroute font 8-16, /qroute theme native||class||blue||dark||horde||parchment, /qroute skin auto||clean||blizzard||elvui||tukui.")
 	panel.extra = extra
 	local note = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if note.SetWordWrap then note:SetWordWrap(true) end
 	note:SetJustifyH("LEFT")
-	note:SetText("Bypass key for auto accept / turn-in: /qroute bypass shift|ctrl|alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute.")
+	note:SetText("Bypass key for auto accept / turn-in: /qroute bypass shift||ctrl||alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute.")
 	panel.note = note
 	local credits = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if credits.SetWordWrap then credits:SetWordWrap(true) end

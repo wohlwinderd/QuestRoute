@@ -1157,7 +1157,7 @@ local function bindSlash()
 		elseif which == "turnin" or which == "turn-in" then D().autoTurnIn = onoff(v, D().autoTurnIn); say("auto-turn-in", D().autoTurnIn)
 		elseif which == "off" then D().autoAccept, D().autoTurnIn = false, false; print_("auto accept and turn-in: off")
 		elseif which == "on" then D().autoAccept, D().autoTurnIn = true, true; print_("auto accept and turn-in: on (hold " .. D().bypassKey .. " to skip)")
-		else print_("usage: /qroute auto accept|turnin on|off  (or /qroute auto on|off)") end
+		else print_("usage: /qroute auto accept||turnin on||off  (or /qroute auto on||off)") end
 	end)
 	C.Bind("bypass", function(rest)
 		local k = (rest or ""):upper()
@@ -1191,7 +1191,7 @@ local function bindSlash()
 			local n = tonumber(val)
 			if n and n >= 0.5 and n <= 2 then D().arrow.scale = n; Arrow.ApplyPosition() end
 			print_("arrow scale: " .. D().arrow.scale)
-		else print_("usage: /qroute arrow on|off|lock|unlock|reset|eta|colors|text|scale <n>") end
+		else print_("usage: /qroute arrow on||off||lock||unlock||reset||eta||colors||text||scale <n>") end
 	end)
 	C.Bind("corpse", function(rest)
 		D().corpseArrow = onoff(rest, D().corpseArrow)
@@ -1270,7 +1270,7 @@ local function bindSlash()
 				if q then print_(string.format("imported %d quests, %d points.", q, p)); ns.RequestUpdate(0, true)
 				else print_("import failed: " .. tostring(p)) end
 			end)
-		else print_("usage: /qroute learn on|off|stats|export|import|clear") end
+		else print_("usage: /qroute learn on||off||stats||export||import||clear") end
 	end)
 	C.Bind("paths", function(rest)
 		local P = ns.Pathing
@@ -1303,7 +1303,7 @@ local function bindSlash()
 		local applied = O and O.Apply and O.Apply()
 		print_("objective tracker: " .. next
 			.. (applied == false and " (Blizzard tracker after combat)" or "")
-			.. ".  /qroute tracker questroute|blizzard")
+			.. ".  /qroute tracker questroute||blizzard")
 	end)
 	C.Bind("objectives", function(rest)
 		local O = ns.Objectives
@@ -1416,7 +1416,7 @@ local function bindSlash()
 		local Z = ns.Zones
 		if rest ~= "" and rest ~= "status" then
 			if not (Z and Z.SetDifficulty and Z.SetDifficulty(rest)) then
-				print_("usage: /qroute difficulty relaxed|normal|challenging")
+				print_("usage: /qroute difficulty relaxed||normal||challenging")
 				return
 			end
 			ns.RequestUpdate(0, true)
