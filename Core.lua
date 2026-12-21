@@ -451,6 +451,17 @@ function ns.Recompute()
 		local pickups
 		if (QuestRouteDB.planner or "loop") == "loop" and QuestRouteDB.pickupSuggest ~= false then
 			pickups = ns.HubPickups(player, inLog)
+			-- a pick-up that is already a route step (nothing in your log here, so the route
+			-- leads with this hub's pick-ups) is not listed a second time
+			local routed = {}
+			for _, s in ipairs(route or {}) do
+				if s.stepType == "ACCEPT" and s.questID then routed[s.questID] = true end
+			end
+			if next(routed) then
+				local kept = {}
+				for _, s in ipairs(pickups) do if not routed[s.questID] then kept[#kept + 1] = s end end
+				pickups = kept
+			end
 			local maxN = tonumber(QuestRouteDB.pickupMax) or 6
 			for i = #pickups, maxN + 1, -1 do pickups[i] = nil end
 			-- reaching a quest hub: check the zone advice again
