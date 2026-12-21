@@ -3,7 +3,7 @@
 ## 1.20.0 — December 21, 2026
 
 - **The loop planner (new default, `/qroute planner loop|classic`).** Works only from the quests in your log: every objective area in the best order, then one trip back to hand them all in. A turn-in is slotted in early only when it costs under 100 yd. The order is kept while you play and re-planned only when your quests change, you change zone, or you wander far from the route.
-- **PICK UP HERE.** At a hub, quests within 150 yd from 3 levels below you to 2 above, class quests first. They stay out of the route until accepted. Click to point the arrow at the giver; shift-click to skip.
+- **PICK UP HERE.** At a hub, quests within 150 yd from 3 levels below you up to the Difficulty setting's top (Relaxed: your level, Normal: +1, Challenging: +2; class quests up to +2), class quests first. They stay out of the route until accepted. Click to point the arrow at the giver; shift-click to skip.
 - **Zone advice.** On reaching a hub, and at most every 5 minutes, the footer says if you outlevelled the zone or another zone fits better.
 - **Arrow fade.** The arrow fades inside a quest's objective area (60 yd in, 90 yd out). `/qroute arrowfade off` keeps it solid.
 - **Kept from earlier versions.** Selected quest first, then your class quests here; watched quests swept first; group/elite/dungeon objectives after the solo loop; red, gather-separately and above-level class quests parked last; prerequisites first; the next-quest-hub step when nothing is left nearby. Hide low-value steps no longer reshuffles the order every update; the classic skin's distance line keeps updating under a zone advice line; elite and group pick-ups are tagged. A pick-up that is already a route step is not listed again under PICK UP HERE.

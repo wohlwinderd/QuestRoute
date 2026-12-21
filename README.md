@@ -12,7 +12,7 @@ database").
 
 ## New in 1.20.0
 
-**The loop planner.** The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, with no trip back to a quest giver after each quest (a turn-in is slotted in early only when it costs under 100 yd). At a hub, **PICK UP HERE** lists quests from 3 levels below you to 2 above, class quests first; they join the route once accepted. The footer warns when you have outlevelled the zone, the arrow fades inside a quest's objective area, and a first-run setup check reads the quests the character already turned in (`/qroute rescan`). `/qroute planner classic` restores the 1.19 order. `/reload` is enough.
+**The loop planner.** The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, with no trip back to a quest giver after each quest (a turn-in is slotted in early only when it costs under 100 yd). At a hub, **PICK UP HERE** lists quests from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first; they join the route once accepted. The footer warns when you have outlevelled the zone, the arrow fades inside a quest's objective area, and a first-run setup check reads the quests the character already turned in (`/qroute rescan`). `/qroute planner classic` restores the 1.19 order. `/reload` is enough.
 
 ## New in 1.19.0
 

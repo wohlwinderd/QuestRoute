@@ -43,8 +43,9 @@ local DEFAULTS = {
 	batch = true,
 	-- 1.20.0: "loop" (one trip per hub from your log, pick-ups suggested) or "classic"
 	planner = "loop",
-	-- 1.20.0: pick-up suggestions from your level minus this to your level plus pickupAbove
-	pickupBelow = 3, pickupAbove = 2,
+	-- 1.20.0: pick-up suggestions from your level minus this up to a top set by Difficulty
+	-- (Relaxed: your level, Normal: +1, Challenging: +2); pickupMaxAbove overrides the top
+	pickupBelow = 3,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -347,7 +348,7 @@ function ns.Recompute()
 			-- to), and then only inside the suggestion level window
 			local kept = {}
 			for _, s in ipairs(stops) do
-				if s.stepType ~= "ACCEPT" or ns.PickupLevelOK(s.level) then kept[#kept + 1] = s end
+				if s.stepType ~= "ACCEPT" or ns.PickupLevelOK(s.level, nil, ns.QuestDB and ns.QuestDB.IsMyClassQuest and ns.QuestDB.IsMyClassQuest(s.questID)) then kept[#kept + 1] = s end
 			end
 			stops = kept
 			-- with low-value steps hidden the first plan is a trial: only the final one is kept,
@@ -522,17 +523,26 @@ function ns.ZoneOfferStops(player, inLog)
 end
 
 -- 1.20.0: quests to pick up at the hub you stand in (quest givers within PICKUP_HUB_YD),
--- from your level minus pickupBelow to your level plus pickupAbove. Class quests first, then
+-- from your level minus pickupBelow up to the Difficulty's top (Relaxed: your level, Normal: +1,
+-- Challenging: +2; class quests always up to +2, as in Route.IsClassFirst). Class quests first, then
 -- the ones closest to your level, then the nearest. Suggestions only: a quest joins the
 -- route when you accept it. Reuses Discover.Candidates (completed, in-log, prerequisites,
 -- class, race, faction, skipped and dungeon rules).
 local PICKUP_HUB_YD = 150
 ns.PICKUP_HUB_YD = PICKUP_HUB_YD
-function ns.PickupLevelOK(ql, lvl)
+ns.PICKUP_ABOVE = { relaxed = 0, normal = 1, challenging = 2 }
+function ns.PickupAbove()
+	local o = tonumber(QuestRouteDB and QuestRouteDB.pickupMaxAbove)
+	if o then return o end
+	local d = ns.Zones and ns.Zones.GetDifficulty and ns.Zones.GetDifficulty() or "relaxed"
+	return ns.PICKUP_ABOVE[d] or 0
+end
+function ns.PickupLevelOK(ql, lvl, classQuest)
 	if not (ql and ql > 0) then return true end
 	lvl = lvl or (ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel()) or 1
 	local below = tonumber(QuestRouteDB and QuestRouteDB.pickupBelow) or 3
-	local above = tonumber(QuestRouteDB and QuestRouteDB.pickupAbove) or 2
+	local above = ns.PickupAbove()
+	if classQuest and above < 2 then above = 2 end
 	return ql >= lvl - below and ql <= lvl + above
 end
 function ns.HubPickups(player, inLog)
@@ -543,12 +553,13 @@ function ns.HubPickups(player, inLog)
 	if not ok or type(list) ~= "table" then return out end
 	local DB = ns.QuestDB
 	for _, c in ipairs(list) do
-		if c.point and ns.PickupLevelOK(c.level, lvl) then
+		local isClass = DB and DB.IsMyClassQuest and DB.IsMyClassQuest(c.questID) or nil
+		if c.point and ns.PickupLevelOK(c.level, lvl, isClass) then
 			local s = Data.Decorate({ mapID = c.point.mapID, x = c.point.x, y = c.point.y })
 			s.stepType, s.questID, s.title = "ACCEPT", c.questID, c.title
 			s.objText, s.objectives, s.level, s.colour, s.source = "Accept", {}, c.level, c.colour, c.source
 			s.dist = c.dist
-			s.classQuest = DB and DB.IsMyClassQuest and DB.IsMyClassQuest(c.questID) or nil
+			s.classQuest = isClass
 			if ns.XP and ns.XP.Classify then
 				local okK, k = pcall(ns.XP.Classify, c.questID)
 				if okK and (k == "elite" or k == "group") then s.groupKind = k end
