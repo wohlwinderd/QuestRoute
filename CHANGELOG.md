@@ -8,6 +8,7 @@
 - **Arrow fade.** The arrow fades inside a quest's objective area (60 yd in, 90 yd out). `/qroute arrowfade off` keeps it solid.
 - **Kept from earlier versions.** Selected quest first, then your class quests here; watched quests swept first; group/elite/dungeon objectives after the solo loop; red, gather-separately and above-level class quests parked last; prerequisites first; the next-quest-hub step when nothing is left nearby. Hide low-value steps no longer reshuffles the order every update; the classic skin's distance line keeps updating under a zone advice line; elite and group pick-ups are tagged. A pick-up that is already a route step is not listed again under PICK UP HERE.
 - **Command hints display correctly.** WoW reads `|n`, `|c`, `|t`, `|h`, `|a` and `|r` as formatting codes, so hints such as `relaxed|normal|challenging` lost letters or broke lines ("relaxed\nnormal" showed as "ormal"). Every hint in chat, tooltips, the Options and Commands pages, the tour and the in-game changelog now shows its `|` separators.
+- **Zone filter in Alterac Mountains.** Where the game's map for the spot you stand on cannot be read as a zone, the current-zone filter used to let every quest in your log through (Durotar and Mulgore steps while questing in Alterac). It now filters by the zone's name when that is a known zone.
 - **Setup check.** On a character's first login QuestRoute reports how many completed quests it found; those and quests with missing prerequisites are never suggested. `/qroute rescan` reads them again.
 
 ## 1.19.0 — December 21, 2026
