@@ -27,7 +27,7 @@ C.list = {
 	{ id = "compact", aliases = {}, group = "Window", usage = "/qroute compact", desc = "Toggle a more compact guide window." },
 	{ id = "font", aliases = {}, group = "Window", usage = "/qroute font <8-16>", desc = "Set the guide window font size." },
 	{ id = "theme", aliases = {}, group = "Window", usage = "/qroute theme native|class|blue|dark|horde|parchment", desc = "Set the guide window look. native (default) uses Blizzard's own frame, or your UI suite's look." },
-	{ id = "skin", aliases = {}, group = "Window", usage = "/qroute skin auto|blizzard|elvui|tukui", desc = "Which look the native theme uses: auto picks ElvUI or Tukui when loaded, otherwise Blizzard's." },
+	{ id = "skin", aliases = {}, group = "Window", usage = "/qroute skin auto|clean|blizzard|elvui|tukui", desc = "Which look the native theme uses: auto picks ElvUI or Tukui when loaded, otherwise the clean look. blizzard brings back the classic tooltip frame." },
 	{ id = "config", aliases = { "options" }, group = "Window", usage = "/qroute config", desc = "Open the options panel. /qroute options also works." },
 
 	-- Route

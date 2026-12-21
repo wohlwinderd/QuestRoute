@@ -1067,7 +1067,7 @@ local function build()
 	local extra = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if extra.SetWordWrap then extra:SetWordWrap(true) end
 	extra:SetJustifyH("LEFT")
-	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|blizzard|elvui|tukui.")
+	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|clean|blizzard|elvui|tukui.")
 	panel.extra = extra
 	local note = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if note.SetWordWrap then note:SetWordWrap(true) end

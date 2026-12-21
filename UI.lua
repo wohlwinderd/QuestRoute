@@ -1,10 +1,13 @@
 -- QuestRoute: UI.lua
 -- The guide window. Its look follows the player's UI:
---   native    Blizzard's own tooltip frame (backdrop + border), gold GameFontNormal header,
---             Blizzard status bars. This is the default.
+--   clean     (1.19.0, the default) a calm dark panel with soft rounded corners, one gold
+--             accent, quest icons instead of dots and quieter grey secondary text.
+--   blizzard  Blizzard's own tooltip frame (backdrop + border), gold GameFontNormal header,
+--             Blizzard status bars (the default before 1.19.0).
 --   elvui     when ElvUI is loaded: its backdrop, border, status-bar texture, font and value colour.
 --   tukui     when Tukui is loaded: the same idea from its media and colours.
--- /qroute skin auto|blizzard|elvui|tukui picks one (auto = whichever UI suite is loaded). The
+-- /qroute skin auto|clean|blizzard|elvui|tukui picks one (auto = whichever UI suite is loaded,
+-- else clean). The
 -- older colour themes (class, blue, dark, horde, parchment) tint the Blizzard frame instead.
 --
 -- Layout:
@@ -28,6 +31,7 @@ local NEXT_SHOWN = 4        -- compact lines under NEXT before "+ n steps..."
 local MAX_NOW = 4           -- most rows in the NOW group
 local SAME_SPOT_YD = 40     -- steps this close to the current one join the NOW group
 local MINI_H = 16
+local CLEAN_MINI_H = 18
 local BLIZZ_BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 UI.DEFAULT_W, UI.DEFAULT_H = DEFAULT_W, DEFAULT_H
 UI.MIN_W, UI.MIN_H, UI.MAX_W, UI.MAX_H = MIN_W, MIN_H, MAX_W, MAX_H
@@ -53,6 +57,15 @@ local PAL = {
 	plan      = { 1, 0.82, 0 },
 	shadow    = { 0, 0, 0, 1 },
 }
+-- The clean skin's quieter greys (1.19.0): labels, secondary text, body lines, track.
+local CLEAN = {
+	dim   = { 0.45, 0.48, 0.53 },  -- NOW / NEXT labels, distances, "n more"
+	sub   = { 0.62, 0.65, 0.70 },  -- step line, level, footer, verbs
+	body  = { 0.72, 0.74, 0.78 },  -- objective lines
+	card  = { 1, 1, 1, 0.05 },     -- the current step's card
+	track = { 1, 1, 1, 0.08 },     -- bar tracks
+	xp    = { 0.61, 0.35, 0.91 },  -- XP bar
+}
 local function hexOf(c)
 	if type(c) ~= "table" then return "ffffffff" end
 	local r, g, b = tonumber(c[1]) or 1, tonumber(c[2]) or 1, tonumber(c[3]) or 1
@@ -63,6 +76,8 @@ PAL.HEX = {
 	objective = hexOf(PAL.objective), muted = hexOf(PAL.muted), grey = hexOf(PAL.grey),
 	trivial = hexOf(PAL.trivial), green = "ff33ff66",
 }
+CLEAN.HEX = { dim = hexOf(CLEAN.dim), sub = hexOf(CLEAN.sub), body = hexOf(CLEAN.body) }
+UI.CLEAN = CLEAN
 UI.PAL = PAL
 UI.HexOf = hexOf
 
@@ -198,6 +213,29 @@ end
 -- Detection order for "auto". NDui and GW2 UI were left out: neither exposes its media through a
 -- stable global the way ElvUI and Tukui do.
 UI.SKIN_BUILDERS = { elvui = buildElvUI, tukui = buildTukui }
+
+-- The clean skin (1.19.0): a flat dark fill inside the tooltip's rounded edge, tinted dark grey,
+-- flat bars, no divider under the header and a faint one above the footer.
+local WHITE_TEX = "Interface\\Buttons\\WHITE8X8"
+local function buildClean()
+	return {
+		name = "clean",
+		clean = true,
+		backdrop = {
+			bgFile = WHITE_TEX,
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = false, edgeSize = 10,
+			insets = { left = 3, right = 3, top = 3, bottom = 3 },
+		},
+		bg = { 0.055, 0.06, 0.08, 0.94 },
+		border = { 0.24, 0.25, 0.28, 0.9 },
+		bar = WHITE_TEX,
+		head = nil,
+		accent = { PAL.gold[1], PAL.gold[2], PAL.gold[3] },
+		rowTexture = nil,
+		divider = { 1, 1, 1, 0.06 },
+	}
+end
 UI.SKIN_ORDER = { "elvui", "tukui" }
 
 local function tryBuild(name)
@@ -227,10 +265,12 @@ local function nativeSpec()
 			spec = tryBuild(name)
 			if spec then break end
 		end
-	elseif want ~= "blizzard" then
+	elseif want == "blizzard" then
+		spec = buildBlizzard()
+	elseif want ~= "clean" then
 		spec = tryBuild(want)
 	end
-	return spec or buildBlizzard()
+	return spec or buildClean()
 end
 
 -- Colour themes (everything but "native") tint Blizzard's frame.
@@ -331,6 +371,10 @@ function UI.ThemeHex(which)
 end
 
 local function spec() return activeSpec or UI.ResolveSkin() end
+local function isClean() return spec().clean == true end
+UI.IsClean = isClean
+-- Ink for the "Muted" font: near-white on the Blizzard frame, a quieter grey on the clean skin.
+local function mutedInk() return isClean() and CLEAN.sub or PAL.text2 end
 local function edge()
 	local i = spec().backdrop and spec().backdrop.insets
 	return (i and tonumber(i.left)) or 1
@@ -410,8 +454,10 @@ function UI.ApplyFonts()
 				end
 			end
 			if use and f.SetFont then pcall(f.SetFont, f, use, size, flags) end
-			-- Muted used to inherit GameFontDisableSmall's 0.5 grey; paint it near-white.
-			if name == "Muted" then ink = PAL.text2 end
+			-- Muted used to inherit GameFontDisableSmall's 0.5 grey; paint it near-white
+			-- (a quieter grey on the clean skin, which also greys the level readout).
+			if name == "Muted" then ink = mutedInk() end
+			if name == "Lvl" and isClean() then ink = CLEAN.sub end
 			if ink then ns.Compat.SetTextColor(f, ink[1], ink[2], ink[3], 1) end
 			if ns.Compat.SetShadowColor then ns.Compat.SetShadowColor(f, 0, 0, 0, 1) end
 			if f.SetShadowOffset then pcall(f.SetShadowOffset, f, 1, -1) end
@@ -456,7 +502,7 @@ local function useFont(fs, name)
 	if f and fs.SetFontObject then fs:SetFontObject(f) end
 	applyTextStyle(fs)
 	-- Re-assert muted ink on the string (some clients ignore font-object colour).
-	if name == "Muted" then ns.Compat.SetTextColor(fs, PAL.text2[1], PAL.text2[2], PAL.text2[3], 1) end
+	if name == "Muted" then local c = mutedInk(); ns.Compat.SetTextColor(fs, c[1], c[2], c[3], 1) end
 end
 
 local function metrics() return sizes.small + 2, sizes.name + 3 end -- line height, title height
@@ -850,9 +896,10 @@ local function layoutChrome()
 	for _, bar in ipairs({ frame.xpPlan, frame.xpBar }) do
 		if bar then
 			bar:ClearAllPoints()
-			bar:SetPoint("TOPLEFT", frame, "TOPLEFT", x0, -(hh - 11))
-			bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -x0, -(hh - 11))
-			bar:SetHeight(6)
+			local clean = isClean()
+			bar:SetPoint("TOPLEFT", frame, "TOPLEFT", x0, -(hh - (clean and 10 or 11)))
+			bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -x0, -(hh - (clean and 10 or 11)))
+			bar:SetHeight(clean and 3 or 6)
 		end
 	end
 	if frame.hdiv then
@@ -874,7 +921,8 @@ local function layoutChrome()
 	end
 	if frame.nearby then
 		frame.nearby:ClearAllPoints()
-		frame.nearby:SetPoint("BOTTOMRIGHT", -(e + 18), e + 3)
+		frame.nearby:SetPoint("BOTTOMRIGHT", -(e + 18), e + (isClean() and 4 or 3))
+		if frame.nearby.styleOutline then frame.nearby.styleOutline() end
 	end
 	if frame.grip then
 		frame.grip:ClearAllPoints()
@@ -1084,10 +1132,36 @@ local function contentParent() return (frame and frame.content) or (frame and fr
 
 -- The current step is marked with Blizzard's quest-title highlight (native frame) or a flat
 -- wash of the skin's accent colour (flat skins and colour themes).
+-- The clean skin draws the current step as a soft card inset from the window edge, with no
+-- accent stripe, a 3 px progress bar and an 18 px icon.
 local function styleRow(r)
 	local s = spec()
 	local a = s.accent
-	if s.rowTexture then
+	local clean = s.clean == true
+	r.bg:ClearAllPoints()
+	if clean then
+		r.bg:SetPoint("TOPLEFT", 4, 0); r.bg:SetPoint("BOTTOMRIGHT", -4, 0)
+	else
+		r.bg:SetAllPoints()
+	end
+	if r.icon then r.icon:SetSize(clean and 18 or 20, clean and 18 or 20) end
+	if r.pbar then
+		r.pbar:SetHeight(clean and 3 or 5)
+		if r.pbar.bg then
+			local t = clean and CLEAN.track or { 0, 0, 0, 0.55 }
+			ns.Compat.SetColorTexture(r.pbar.bg, t[1], t[2], t[3], t[4])
+		end
+	end
+	if r.count then
+		local c = clean and { 0.88, 0.88, 0.88 } or PAL.white
+		ns.Compat.SetTextColor(r.count, c[1], c[2], c[3], 1)
+	end
+	if clean then
+		if r.bg.SetBlendMode then r.bg:SetBlendMode("BLEND") end
+		local c = CLEAN.card
+		ns.Compat.SetColorTexture(r.bg, c[1], c[2], c[3], c[4])
+		r.flat = false
+	elseif s.rowTexture then
 		r.bg:SetTexture(s.rowTexture)
 		if r.bg.SetBlendMode then r.bg:SetBlendMode("ADD") end
 		ns.Compat.SetVertexColor(r.bg, a[1], a[2], a[3], 0.55)
@@ -1110,7 +1184,6 @@ local function getRow(i)
 	r.bar = r:CreateTexture(nil, "BORDER")
 	r.bar:SetPoint("TOPLEFT"); r.bar:SetPoint("BOTTOMLEFT")
 	r.bar:SetWidth(2)
-	styleRow(r)
 	local hl = r:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints(); ns.Compat.SetColorTexture(hl, 1, 1, 1, 0.06)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
@@ -1137,6 +1210,7 @@ local function getRow(i)
 	r.pbar:SetPoint("BOTTOMLEFT", PADX + 28, 4)
 	r.pbar:SetPoint("BOTTOMRIGHT", -PADX, 4)
 	r.pbar:SetHeight(5)
+	styleRow(r)
 	r:SetScript("OnEnter", rowOnEnter)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r:SetScript("OnClick", rowOnClick)
@@ -1159,6 +1233,11 @@ local function getMini(i)
 	m.check:SetSize(10, 10)
 	m.check:SetPoint("LEFT", PADX + 2, 0)
 	pcall(m.check.SetTexture, m.check, "Interface\\RaidFrame\\ReadyCheck-Ready")
+	-- Clean skin: the step's quest icon in place of the dot.
+	m.icon = m:CreateTexture(nil, "ARTWORK")
+	m.icon:SetSize(13, 13)
+	m.icon:SetPoint("LEFT", PADX + 2, 0)
+	m.icon:Hide()
 	m.right = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	useFont(m.right, "Muted")
 	m.right:SetPoint("RIGHT", -PADX, 0)
@@ -1218,12 +1297,37 @@ local function xpLine(s)
 end
 
 local function locationLine(s, player)
+	local ink = isClean() and CLEAN.HEX.dim or "ff88bbff"
 	local where = string.format("%s %.1f, %.1f", s.zoneName or "?", (s.x or 0) * 100, (s.y or 0) * 100)
 	local d = ""
 	if player and (player.wx or player.x) then d = "  " .. fmtDist(ns.Route.Dist(player, s)) end
 	local extra = SOURCE_TAG[s.source or ""] or ""
 	if s.areas and s.areas > 1 then extra = extra .. " |cff999999(" .. s.areas .. " areas)|r" end
-	return "|cff88bbff" .. where .. d .. "|r" .. extra .. (s.newContinent and " |cffff9933(other continent)|r" or "")
+	return "|c" .. ink .. where .. d .. "|r" .. extra .. (s.newContinent and " |cffff9933(other continent)|r" or "")
+end
+
+-- Clean skin: distance, XP and time on one quiet line ("28 yd  ·  +250 xp  ·  ~2m"). The
+-- coordinates stay in the row's tooltip; tags (dungeon, elite, low value) keep their colour.
+local function cleanMetaLine(s, player)
+	local parts = {}
+	if player and (player.wx or player.x) and ns.Route and ns.Route.Dist then
+		local ok, d = pcall(ns.Route.Dist, player, s)
+		if ok and type(d) == "number" then parts[#parts + 1] = fmtDist(d) end
+	end
+	if s.newContinent then parts[#parts + 1] = "other continent" end
+	if QuestRouteDB.xpInfo ~= false and not QuestRouteDB.compact then
+		if s.xp then parts[#parts + 1] = "+" .. ns.XP.Format(s.xp) .. " xp" end
+		if s.secs and s.secs > 0 then parts[#parts + 1] = "~" .. ns.XP.FormatTime(s.secs) end
+	end
+	local line = (#parts > 0) and ("|c" .. CLEAN.HEX.dim .. table.concat(parts, "  \194\183  ") .. "|r") or ""
+	local tags = {}
+	if not QuestRouteDB.compact then
+		if s.tag and TAG_TEXT[s.tag] then tags[#tags + 1] = TAG_TEXT[s.tag] end
+		if s.lowValue then tags[#tags + 1] = "|cffff9933low value|r" end
+		if s.parked == "gather" then tags[#tags + 1] = "|cffaaaaaagather separately|r" end
+	end
+	if #tags > 0 then line = line .. (line ~= "" and "  " or "") .. table.concat(tags, "  ") end
+	return line ~= "" and line or nil
 end
 
 local function bodyLines(it, player)
@@ -1233,20 +1337,25 @@ local function bodyLines(it, player)
 		return lines
 	end
 	local compact = QuestRouteDB.compact
+	-- Clean skin: no "- " bullets, open objectives in a soft grey, finished ones dimmer.
+	local clean = isClean()
+	local dash = clean and "" or "- "
+	local hexOpen = clean and CLEAN.HEX.body or PAL.HEX.objective
+	local hexDone = clean and CLEAN.HEX.dim or PAL.HEX.muted
 	if s.stepType == "DO" then
 		for _, o in ipairs(s.objectives or {}) do
 			if o.text ~= "" then
 				if o.finished then
-					if not compact then lines[#lines + 1] = "|c" .. PAL.HEX.muted .. "- " .. o.text .. "|r" end
+					if not compact then lines[#lines + 1] = "|c" .. hexDone .. dash .. o.text .. "|r" end
 				else
-					lines[#lines + 1] = "|c" .. PAL.HEX.objective .. "- " .. o.text .. "|r"
+					lines[#lines + 1] = "|c" .. hexOpen .. dash .. o.text .. "|r"
 					if compact then break end
 				end
 			end
 		end
-		if #lines == 0 then lines[1] = "|c" .. PAL.HEX.muted .. "- " .. (s.objText or "In progress") .. "|r" end
+		if #lines == 0 then lines[1] = "|c" .. hexDone .. dash .. (s.objText or "In progress") .. "|r" end
 	elseif s.stepType == "TURNIN" and not compact then
-		lines[1] = "|cff33ff66- Ready to turn in|r"
+		lines[1] = "|cff33ff66" .. dash .. "Ready to turn in|r"
 	end
 	-- 1.14.0 legs: set-hearth tip at a town you will come back to; next-hub pick-up.
 	if s.hearthTip then
@@ -1274,6 +1383,10 @@ local function bodyLines(it, player)
 	if it.unknown then
 		lines[#lines + 1] = "|cff999999" .. (s.header and (s.header .. ", ") or "") .. "location unknown" ..
 			(s.distOnly and (" (" .. fmtDist(s.distOnly, true) .. ")") or "") .. "|r"
+	elseif clean then
+		local ml = cleanMetaLine(s, player)
+		if ml then lines[#lines + 1] = ml end
+		return lines
 	elseif s.zoneName then
 		lines[#lines + 1] = locationLine(s, player)
 	end
@@ -1571,6 +1684,27 @@ function UI.Create()
 	frame.sep = frame:CreateTexture(nil, "ARTWORK")
 	frame.nearby = makeText(frame, "Nearby", 46, 16, "Quests you could pick up near you (/qroute nearby)", function() if ns.Nearby then ns.Nearby.Toggle() end end)
 	frame.nearby:SetPoint("BOTTOMRIGHT", -22, 8)
+	-- Clean skin: a thin gold outline around the Nearby button (four 1 px edges).
+	do
+		local b = frame.nearby
+		b.outline = {}
+		for i = 1, 4 do
+			local t = b:CreateTexture(nil, "BORDER")
+			ns.Compat.SetColorTexture(t, PAL.gold[1], PAL.gold[2], PAL.gold[3], 0.35)
+			b.outline[i] = t
+		end
+		local o = b.outline
+		o[1]:SetPoint("TOPLEFT"); o[1]:SetPoint("TOPRIGHT"); o[1]:SetHeight(1)
+		o[2]:SetPoint("BOTTOMLEFT"); o[2]:SetPoint("BOTTOMRIGHT"); o[2]:SetHeight(1)
+		o[3]:SetPoint("TOPLEFT"); o[3]:SetPoint("BOTTOMLEFT"); o[3]:SetWidth(1)
+		o[4]:SetPoint("TOPRIGHT"); o[4]:SetPoint("BOTTOMRIGHT"); o[4]:SetWidth(1)
+		b.styleOutline = function()
+			local clean = isClean()
+			for i = 1, 4 do o[i]:SetShown(clean) end
+			b:SetSize(clean and 54 or 46, clean and 18 or 16)
+		end
+		b.styleOutline()
+	end
 	frame.footer = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	frame.footer:SetPoint("BOTTOMLEFT", 14, 9)
 	frame.footer:SetPoint("RIGHT", frame.nearby, "LEFT", -6, 0)
@@ -1678,7 +1812,19 @@ function UI.ApplyTheme(noRefresh)
 		end
 	end
 	local d = s.divider
-	if frame.hdiv then ns.Compat.SetColorTexture(frame.hdiv, d[1], d[2], d[3], d[4] or 1) end
+	local clean = s.clean == true
+	-- The clean skin has no line under the header: the XP bar and spacing separate it.
+	if frame.hdiv then ns.Compat.SetColorTexture(frame.hdiv, d[1], d[2], d[3], clean and 0 or (d[4] or 1)) end
+	do
+		local xp = clean and CLEAN.xp or PAL.xp
+		local plan = clean and CLEAN.xp or PAL.plan
+		if frame.xpBar and frame.xpBar.SetStatusBarColor then frame.xpBar:SetStatusBarColor(xp[1], xp[2], xp[3], 1) end
+		if frame.xpPlan and frame.xpPlan.SetStatusBarColor then frame.xpPlan:SetStatusBarColor(plan[1], plan[2], plan[3], clean and 0.35 or 0.6) end
+		if frame.xpTrack then
+			local t = clean and CLEAN.track or { 0, 0, 0, 0.55 }
+			ns.Compat.SetColorTexture(frame.xpTrack, t[1], t[2], t[3], t[4])
+		end
+	end
 	if frame.sep then ns.Compat.SetColorTexture(frame.sep, d[1], d[2], d[3], d[4] or 1) end
 	skinBar(frame.xpBar); skinBar(frame.xpPlan)
 	for _, r in ipairs(rows) do
@@ -1766,6 +1912,12 @@ function UI.TitleText(s, verb)
 	-- The level is always in the standard difficulty colour (grey/green/yellow/orange/red).
 	local lvl = ""
 	if s.level and s.level > 0 then lvl = " |c" .. hex .. "(" .. s.level .. ")|r" end
+	if isClean() then
+		-- The icon already says what the step is: "Complete" is left out and the other verbs are
+		-- a quiet grey, so the quest name (difficulty colour) and its level stand out.
+		if verb == "" or verb == UI.VERB.DO then return name .. lvl end
+		return "|c" .. CLEAN.HEX.sub .. verb .. "|r " .. name .. lvl
+	end
 	return "|c" .. (UI.COLOR[s.stepType] or "ffffffff") .. verb .. "|r " .. name .. lvl
 end
 
@@ -2131,6 +2283,41 @@ local function layoutObjectives(y, cw, lineH, titleH, st, cur)
 end
 function UI.ObjectiveHeadRows() return objHeads, objRows end
 
+-- Footer text while there are steps. Blizzard / suite skins: "~dist  |  ~time" and an XP line.
+-- Clean skin (1.19.0): one quiet line, "1.2k yd  ·  14m  ·  +1,050 xp".
+local function routeFooter(st, nRoute, nUnknown)
+	local clean = isClean()
+	local parts = {}
+	if st.total and st.total > 0 then parts[#parts + 1] = (clean and "" or "~") .. fmtDist(st.total) end
+	if st.secs and st.secs > 0 then parts[#parts + 1] = (clean and "" or "~") .. ns.XP.FormatTime(st.secs) end
+	if nUnknown > 0 and nRoute > 0 then parts[#parts + 1] = string.format("%d no location", nUnknown) end
+	local showXP = QuestRouteDB.xpInfo ~= false and st.xp and st.xp > 0
+	if clean then
+		if showXP then parts[#parts + 1] = "+" .. ns.XP.Format(st.xp) .. " xp" end
+		return table.concat(parts, "  \194\183  ")
+	end
+	local footer = table.concat(parts, "  |  ")
+	if showXP then
+		local line = "|cffc8a0ff~" .. ns.XP.Format(st.xp) .. " xp|r"
+		local max = UnitXPMax and ns.num(ns.safe(UnitXPMax, "player"))
+		if max and max > 0 then line = line .. string.format(" (%d%% of a level)", math.floor(st.xp / max * 100 + 0.5)) end
+		if st.secs and st.secs > 0 then line = line .. string.format("  |  ~%sk xp/h", ns.XP.Format(st.xp / st.secs * 3.6)) end
+		footer = (footer ~= "" and (footer .. "\n") or "") .. line
+	end
+	return footer
+end
+
+-- The suggested-zone line joins the footer: above it on the Blizzard frame, below it (dimmer)
+-- on the clean skin.
+local function joinSuggested(footer, sugLine)
+	if not sugLine then return footer end
+	if isClean() then
+		local s = "|c" .. CLEAN.HEX.dim .. sugLine .. "|r"
+		return (footer ~= "" and (footer .. "\n") or "") .. s
+	end
+	return sugLine .. (footer ~= "" and ("\n" .. footer) or "")
+end
+
 -- keepScroll = true when the user scrolled with the mouse wheel / resized.
 local function rewriteVisibleTexts()
 	if not frame then return end
@@ -2169,7 +2356,19 @@ local function rewriteVisibleTexts()
 			if ok and type(z) == "string" then frame.title:SetText(z) end
 		end
 	end
-	if frame.footer and frame.footer.SetText then
+	local nR, nU = #(st.route or {}), #(st.unknown or {})
+	if frame.footer and frame.footer.SetText and isClean() then
+		-- Rebuild the whole line: it is short and has no other state to keep.
+		if nR > 0 then
+			local footer = routeFooter(st, nR, nU)
+			if st.dungeonHidden and st.dungeonHidden > 0 then
+				footer = footer .. (footer ~= "" and "  \194\183  " or "") .. string.format("%d dungeon hidden", st.dungeonHidden)
+			end
+			local sug = ns.Zones and ns.Zones.Line and ns.Zones.Line()
+			if sug == "" then sug = nil end
+			frame.footer:SetText(joinSuggested(footer, sug))
+		end
+	elseif frame.footer and frame.footer.SetText then
 		local parts = {}
 		if st.total and st.total > 0 then parts[#parts + 1] = "~" .. fmtDist(st.total) end
 		if st.secs and st.secs > 0 and ns.XP and ns.XP.FormatTime then
@@ -2289,17 +2488,34 @@ function UI.Refresh(forceScroll, keepScroll)
 		m:ClearAllPoints()
 		m:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
 		m:SetPoint("RIGHT", frame.content, "RIGHT", 0, 0)
-		m:SetHeight(MINI_H)
+		local clean = isClean()
+		local mh = clean and CLEAN_MINI_H or MINI_H
+		m:SetHeight(mh)
+		m.text:ClearAllPoints()
+		m.text:SetPoint("LEFT", PADX + (clean and 22 or 16), 0)
+		m.text:SetPoint("RIGHT", m.right, "LEFT", -6, 0)
 		local verb = UI.VERB[s.stepType or "DO"] or ""
+		if m.icon then m.icon:Hide() end
 		if it.history then
 			m.dot:Hide(); m.check:Show()
 			m.text:SetText("|c" .. PAL.HEX.muted .. verb .. " " .. (s.title or "?") .. "|r")
 			m.right:SetText(it.how == "skipped" and "skipped" or "done")
 			m:SetAlpha(0.55)
 		else
-			m.check:Hide(); m.dot:Show()
-			local c = it.unknown and PAL.grey or (DOT[s.stepType] or PAL.text2)
-			ns.Compat.SetColorTexture(m.dot, c[1], c[2], c[3], 1)
+			m.check:Hide()
+			if clean and m.icon then
+				m.dot:Hide()
+				UI.SetIcon(m.icon, s.stepType or "DO")
+				if m.icon.SetDesaturated then m.icon:SetDesaturated(it.unknown and true or false) end
+				m.icon:SetAlpha(0.85)
+				m.icon:Show()
+			else
+				m.dot:Show()
+				local c = it.unknown and PAL.grey or (DOT[s.stepType] or PAL.text2)
+				ns.Compat.SetColorTexture(m.dot, c[1], c[2], c[3], 1)
+			end
+			local rc = clean and CLEAN.dim or mutedInk()
+			ns.Compat.SetTextColor(m.right, rc[1], rc[2], rc[3], 1)
 			m.text:SetText(UI.TitleText(s, verb))
 			local d = ""
 			if it.unknown then d = "no location"
@@ -2311,7 +2527,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			m:SetAlpha(1)
 		end
 		m:Show()
-		y = y + MINI_H
+		y = y + mh
 	end
 
 	if not collapsed then
@@ -2324,6 +2540,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			frame.nowLabel:ClearAllPoints()
 			frame.nowLabel:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -(y + 3))
 			frame.nowLabel:SetText("NOW")
+			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.nowLabel, c[1], c[2], c[3], 1) end
 			frame.nowLabel:Show()
 			y = y + 16
 		else
@@ -2396,6 +2613,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			frame.nextLabel:ClearAllPoints()
 			frame.nextLabel:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -(y + 3))
 			frame.nextLabel:SetText((nRoute == 0) and "NO LOCATION" or "NEXT")
+			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.nextLabel, c[1], c[2], c[3], 1) end
 			frame.nextLabel:Show()
 			y = y + 16
 		end
@@ -2412,6 +2630,8 @@ function UI.Refresh(forceScroll, keepScroll)
 		local limit = QuestRouteDB.compact and (NEXT_SHOWN - 1) or NEXT_SHOWN
 		local shownN = (expandedNext or #nextList <= limit) and #nextList or limit
 		local nHead, seen = 0, 0
+		-- Clean skin: with every remaining step in one zone, the zone header adds nothing.
+		local oneZone = isClean() and #groups == 1
 		for _, g in ipairs(groups) do
 			local visible = {}
 			for _, it in ipairs(g.items) do
@@ -2420,7 +2640,9 @@ function UI.Refresh(forceScroll, keepScroll)
 					visible[#visible + 1] = it
 				end
 			end
-			if #visible > 0 then
+			if #visible > 0 and oneZone then
+				for _, it in ipairs(visible) do putMini(it) end
+			elseif #visible > 0 then
 				nHead = nHead + 1
 				local h = getHead(nHead)
 				h.zoneKey = g.key
@@ -2431,9 +2653,9 @@ function UI.Refresh(forceScroll, keepScroll)
 				local mark = foldedZones[g.key] and "+" or "-"
 				local label = string.format("%s  %s  (%d)", mark, g.name or "?", g.count or #g.items)
 				h.text:SetText(label)
-				local ink = (spec() and spec().head) or PAL.gold
-				ns.Compat.SetTextColor(h.text, ink[1], ink[2], ink[3], 1)
 				useFont(h.text, "Link")
+				local ink = isClean() and CLEAN.sub or ((spec() and spec().head) or PAL.gold)
+				ns.Compat.SetTextColor(h.text, ink[1], ink[2], ink[3], 1)
 				h:Show()
 				y = y + 16
 				if not foldedZones[g.key] then
@@ -2446,7 +2668,19 @@ function UI.Refresh(forceScroll, keepScroll)
 		if #nextList > limit then
 			frame.more:ClearAllPoints()
 			frame.more:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
-			frame.more.label:SetText(expandedNext and "less" or string.format("+ %d step%s...", #nextList - limit, (#nextList - limit == 1) and "" or "s"))
+			local extra = #nextList - limit
+			if isClean() then
+				frame.more.label:ClearAllPoints()
+				frame.more.label:SetPoint("LEFT", PADX + 22, 0)
+				frame.more.label:SetText(expandedNext and "show less" or string.format("%d more", extra))
+				ns.Compat.SetTextColor(frame.more.label, CLEAN.dim[1], CLEAN.dim[2], CLEAN.dim[3], 1)
+			else
+				frame.more.label:ClearAllPoints()
+				frame.more.label:SetPoint("LEFT", PADX + 16, 0)
+				frame.more.label:SetText(expandedNext and "less" or string.format("+ %d step%s...", extra, (extra == 1) and "" or "s"))
+				local ink = (spec() and spec().head) or PAL.gold
+				ns.Compat.SetTextColor(frame.more.label, ink[1], ink[2], ink[3], 1)
+			end
 			frame.more:Show()
 			y = y + MINI_H
 		end
@@ -2498,24 +2732,14 @@ function UI.Refresh(forceScroll, keepScroll)
 			footer = "No steps yet."
 		end
 	else
-		local parts = {}
-		if st.total and st.total > 0 then parts[#parts + 1] = "~" .. fmtDist(st.total) end
-		if st.secs and st.secs > 0 then parts[#parts + 1] = "~" .. ns.XP.FormatTime(st.secs) end
-		if nUnknown > 0 and nRoute > 0 then parts[#parts + 1] = string.format("%d no location", nUnknown) end
-		footer = table.concat(parts, "  |  ")
-		if QuestRouteDB.xpInfo ~= false and st.xp and st.xp > 0 then
-			local line = "|cffc8a0ff~" .. ns.XP.Format(st.xp) .. " xp|r"
-			local max = UnitXPMax and ns.num(ns.safe(UnitXPMax, "player"))
-			if max and max > 0 then line = line .. string.format(" (%d%% of a level)", math.floor(st.xp / max * 100 + 0.5)) end
-			if st.secs and st.secs > 0 then line = line .. string.format("  |  ~%sk xp/h", ns.XP.Format(st.xp / st.secs * 3.6)) end
-			footer = (footer ~= "" and (footer .. "\n") or "") .. line
-		end
+		footer = routeFooter(st, nRoute, nUnknown)
 	end
 	if nRoute == 0 and nUnknown > 0 and GetCVarBool and not GetCVarBool("questPOI") then
 		footer = "Quest POIs are off: type /qroute poi"
 	end
 	if st.dungeonHidden and st.dungeonHidden > 0 then
-		footer = footer .. (footer ~= "" and "  |  " or "") .. string.format("%d dungeon hidden", st.dungeonHidden)
+		local sep = isClean() and "  \194\183  " or "  |  "
+		footer = footer .. (footer ~= "" and sep or "") .. string.format("%d dungeon hidden", st.dungeonHidden)
 	end
 	-- 1.12.0: suggested zone from player level, difficulty and faction.
 	local sugLine
@@ -2524,7 +2748,7 @@ function UI.Refresh(forceScroll, keepScroll)
 		if sugLine == "" then sugLine = nil end
 	end
 	if sugLine and (nRoute + nUnknown) > 0 then
-		footer = sugLine .. (footer ~= "" and ("\n" .. footer) or "")
+		footer = joinSuggested(footer, sugLine)
 	end
 	-- 1.18.0: with nothing routed, the empty-state message ("No quests in this zone | 1 dungeon
 	-- hidden" plus the "Suggested:" zone line) used to be drawn at the top of the scroll area,

@@ -1077,12 +1077,12 @@ local function bindSlash()
 		print_("theme: " .. (D().theme or "native") .. " (native, class, blue, dark, horde, parchment)")
 	end)
 	C.Bind("skin", function(rest)
-		local valid = { auto = true, blizzard = true, elvui = true, tukui = true }
+		local valid = { auto = true, clean = true, blizzard = true, elvui = true, tukui = true }
 		if valid[rest] then D().skin = rest; UI.ApplyTheme() end
 		local found = UI.DetectSkins and UI.DetectSkins() or {}
-		print_("skin: " .. (D().skin or "auto") .. ", showing " .. (UI.ActiveSkin and UI.ActiveSkin() or "blizzard") ..
+		print_("skin: " .. (D().skin or "auto") .. ", showing " .. (UI.ActiveSkin and UI.ActiveSkin() or "clean") ..
 			(D().theme ~= "native" and " (colour themes always use the Blizzard frame; /qroute theme native)" or "") ..
-			"  loaded: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "  (auto, blizzard, elvui, tukui)")
+			"  loaded: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "  (auto, clean, blizzard, elvui, tukui)")
 	end)
 	C.Bind("data", function(rest)
 		if rest == "on" or rest == "off" then

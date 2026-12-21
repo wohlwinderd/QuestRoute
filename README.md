@@ -1,4 +1,4 @@
-# QuestRoute (WoW: Forever) — v1.18.0
+# QuestRoute (WoW: Forever) — v1.19.0
 
 by Raxxiety · [twitch.tv/raxxiety](https://www.twitch.tv/raxxiety)
 
@@ -9,6 +9,10 @@ and turn in quests.
 Built for **World of Warcraft: Forever 1.60.1** (interface `16001`, API checked against client
 build 1.60.1.70862 from Nov 7, 2026). Licence: GPL-3.0 (see `LICENSE` and "About the quest
 database").
+
+## New in 1.19.0
+
+**A calmer guide window.** The new default look is a dark panel with soft rounded corners and one gold accent. The current step sits on a soft card, NEXT steps show their quest icon (accept, objective, turn in) instead of a coloured dot, distance, XP and time share one quiet grey line, and the footer is one short line with the suggested zone under it. Quest names keep their difficulty colour and level, for example **Kobold Camp Cleanup (1)** in green. `/qroute skin blizzard` brings back the old look; ElvUI and Tukui users still get their own skin. `/reload` is enough.
 
 ## New in 1.18.0
 

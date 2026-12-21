@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local Log = {}
 ns.Changelog = Log
 
-Log.version = "1.18.0"
+Log.version = "1.19.0"
 
 -- date is a short player-facing string. notes are plain sentences, no markup.
 Log.author = "Raxxiety"
@@ -33,6 +33,13 @@ function Log.ApplyCredit(fs)
 end
 
 Log.releases = {
+	{
+		version = "1.19.0",
+		date = "December 21, 2026",
+		notes = {
+			"New: a calmer guide window, the new default look. A dark panel with soft rounded corners and one gold accent; the current step sits on a soft card; NEXT steps show the quest icon (accept, objective, turn in) instead of a coloured dot; distance, XP and time share one quiet grey line, and the footer is one short line with the suggested zone under it. Quest names keep their difficulty colour (grey, green, yellow, orange, red) and level. /qroute skin blizzard brings back the old look. /reload is enough; this version adds no new TOC file.",
+		},
+	},
 	{
 		version = "1.18.0",
 		date = "December 21, 2026",

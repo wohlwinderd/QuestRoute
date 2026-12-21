@@ -1,5 +1,9 @@
 # QuestRoute changelog
 
+## 1.19.0 — December 21, 2026
+
+- **A calmer guide window (new default look, `/qroute skin clean`).** Dark panel with soft rounded corners and one gold accent; the current step on a soft card; quest icons instead of dots in NEXT; distance, XP and time on one quiet line; a one-line footer with the suggested zone under it. Quest names keep their difficulty colour and level. `/qroute skin blizzard` restores the previous look.
+
 ## 1.18.0 — December 21, 2026
 
 - **Batch order.** Do every objective in your log first, then every turn-in, then the next pick-ups, then repeat. A quest is no longer slotted in for turn-in the moment it finishes. Nearest-first order is kept inside each phase; the quest you pick still comes first. `/qroute batch off` (or the Quests-tab checkbox) restores the old order.

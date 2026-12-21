@@ -98,7 +98,7 @@ PAGES = {
 		id = "look",
 		title = "Look, fonts and Questie",
 		target = "guide",
-		text = "The default “native” look uses Blizzard’s own frame, or ElvUI / Tukui media when those addons are loaded. /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|blizzard|elvui|tukui, /qroute font.\n\nIf Questie is loaded, our map pins hide where Questie already shows a quest (the route line stays), and our nameplate icons are offset so they don’t sit on Questie’s. /qroute questiepins auto|show|hide, /qroute questieplates offset|hide|show. Questie is not required.",
+		text = "The default “native” look is the calm clean panel, or ElvUI / Tukui media when those addons are loaded; /qroute skin blizzard brings back Blizzard’s own frame. /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|clean|blizzard|elvui|tukui, /qroute font.\n\nIf Questie is loaded, our map pins hide where Questie already shows a quest (the route line stays), and our nameplate icons are offset so they don’t sit on Questie’s. /qroute questiepins auto|show|hide, /qroute questieplates offset|hide|show. Questie is not required.",
 	},
 	{
 		id = "menu",
