@@ -337,8 +337,8 @@ function ns.Recompute()
 		if (QuestRouteDB.planner or "loop") == "loop" and ns.Route and ns.Route.Plan then
 			-- 1.20.0: the loop planner. Your log's objectives as one trip per hub and back to
 			-- turn them in together; pick-ups are suggestions, not steps (see Route.Plan).
-			local function planLoop(list)
-				local r = ns.Route.Plan(player, list, { selectID = keepID })
+			local function planLoop(list, dry)
+				local r = ns.Route.Plan(player, list, { selectID = keepID, zoneOffersFn = getZoneOffers, dry = dry })
 				local r2, t = ns.Route.Annotate(player, r)
 				ns.XP.Annotate(r2)
 				return r2, t
@@ -350,8 +350,9 @@ function ns.Recompute()
 				if s.stepType ~= "ACCEPT" or ns.PickupLevelOK(s.level) then kept[#kept + 1] = s end
 			end
 			stops = kept
-			route, total = planLoop(stops)
-			pipe.classFirst = 0
+			-- with low-value steps hidden the first plan is a trial: only the final one is kept,
+			-- or the planner would see a different quest set every update and re-plan each time
+			route, total = planLoop(stops, QuestRouteDB.hideLowValue and true or nil)
 			lowHidden = 0
 			if QuestRouteDB.hideLowValue then
 				local kept = {}
@@ -359,8 +360,11 @@ function ns.Recompute()
 					local drop = s.lowValue and s.stepType ~= "TURNIN" and not s.selectFirst
 					if drop then lowHidden = lowHidden + 1 else kept[#kept + 1] = s end
 				end
-				if lowHidden > 0 then route, total = planLoop(kept) end
+				if lowHidden > 0 then route, total = planLoop(kept) elseif ns.Route.CommitLoop then ns.Route.CommitLoop() end
 			end
+			local nc = 0
+			for _, s in ipairs(route) do if s.classFirst then nc = nc + 1 end end
+			pipe.classFirst = nc
 			for _, s in ipairs(route) do
 				if s.parked == "gather" then s.secs, s.xph, s.lowValue = nil, nil, nil end
 			end
@@ -534,6 +538,10 @@ function ns.HubPickups(player, inLog)
 			s.objText, s.objectives, s.level, s.colour, s.source = "Accept", {}, c.level, c.colour, c.source
 			s.dist = c.dist
 			s.classQuest = DB and DB.IsMyClassQuest and DB.IsMyClassQuest(c.questID) or nil
+			if ns.XP and ns.XP.Classify then
+				local okK, k = pcall(ns.XP.Classify, c.questID)
+				if okK and (k == "elite" or k == "group") then s.groupKind = k end
+			end
 			out[#out + 1] = s
 		end
 	end

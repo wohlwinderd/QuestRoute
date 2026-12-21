@@ -294,7 +294,9 @@ end
 --   * parked steps stay at the end;
 --   * Route.HonorPrereqs runs last so a quest never comes before its prerequisite.
 -- Relative order is otherwise kept. The watch list is read once per call.
-local function watchedQuestSet(route)
+local watchedQuestSet
+function Resync.WatchedQuestSet(route) return watchedQuestSet(route) end
+watchedQuestSet = function(route)
 	local set, n = {}, 0
 	local O = ns.Objectives
 	if O and O.WatchedSet and C_QuestLog and C_QuestLog.GetNumQuestWatches and C_QuestLog.GetQuestIDForQuestWatchIndex then

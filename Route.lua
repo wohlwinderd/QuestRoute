@@ -1344,8 +1344,13 @@ Route.LOOP = LOOP
 
 local loop = { keys = nil, qset = nil, zone = nil, why = nil, plans = 0 }
 Route._loop = loop
+function Route.CommitLoop()
+	local f = loop.pending
+	loop.pending = nil
+	if f then f() end
+end
 function Route.ResetLoop()
-	loop.keys, loop.qset, loop.zone, loop.why = nil, nil, nil, "reset"
+	loop.keys, loop.qset, loop.zone, loop.why, loop.pending = nil, nil, nil, "reset", nil
 end
 
 local function posOf(p)
@@ -1581,21 +1586,42 @@ local function nodeAt(list)
 	return n
 end
 
+-- Group / elite / dungeon objectives stay out of the solo loop (1.14.0 rule): they come
+-- after it. Cached per session; a quest's kind never changes.
+local groupKind = {}
+local function isGroupDo(s)
+	if s.stepType ~= "DO" or not s.questID or not (ns.XP and ns.XP.Classify) then return false end
+	local k = groupKind[s.questID]
+	if k == nil then
+		local ok, v = pcall(ns.XP.Classify, s.questID)
+		k = (ok and v) or false
+		groupKind[s.questID] = k
+	end
+	return k == "group" or k == "elite" or k == "dungeon" or k == "raid"
+end
+
 function Route.Plan(player, stops, opts)
 	opts = opts or {}
 	local level = (ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel()) or 0
 	local sel = opts.selectID
-	local head, here, away, unlocated, parked = {}, {}, {}, {}, {}
+	-- 1.7.13 rule kept: your class quests in this zone, at your level, lead (after a quest
+	-- you selected yourself). Route.IsClassFirst holds the level, chain and skip rules.
+	local classSet = Route.ClassFirstStops and select(1, Route.ClassFirstStops(player, stops or {})) or {}
+	local head, lead, here, away, unlocated, parked, groupDos = {}, {}, {}, {}, {}, {}, {}
 	for _, s in ipairs(stops or {}) do
-		s.parked, s.selectFirst, s.classFirst, s.inLeg = nil, nil, nil, nil
+		s.parked, s.selectFirst, s.classFirst, s.inLeg, s.nextHub = nil, nil, nil, nil, nil
 		if sel and s.questID == sel and (not ns.Select or not ns.Select.IsEligible or ns.Select.IsEligible(s, level)) then
 			s.selectFirst = true
 			head[#head + 1] = s
+		elseif classSet[s] then
+			s.classFirst = true
+			lead[#lead + 1] = s
 		else
 			local why = Route.ParkReason(s, level)
 			if why then s.parked = why; parked[#parked + 1] = s
 			elseif not located(s) then unlocated[#unlocated + 1] = s
 			elseif player and not sameZone(player, s) then away[#away + 1] = s
+			elseif isGroupDo(s) then groupDos[#groupDos + 1] = s
 			else here[#here + 1] = s end
 		end
 	end
@@ -1634,9 +1660,22 @@ function Route.Plan(player, stops, opts)
 		if hasPos and dist(start, t) <= LOOP.HUB_YD then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
 	end
 	for _, t in ipairs(nearestPath(cur, hubNow)) do out[#out + 1] = t; cur = t end
+	for _, s in ipairs(nearestPath(cur, lead)) do out[#out + 1] = s; cur = s end
 	-- pick-ups only reach the route when there is nothing else to do (the next hub to go to)
-	if #dos == 0 and #turnins == 0 and #head == 0 then
+	if #dos == 0 and #turnins == 0 and #head == 0 and #lead == 0 then
 		for _, s in ipairs(nearestPath(cur, accepts)) do out[#out + 1] = s; cur = s end
+		-- 1.14.1 rule kept: nothing at all here -> point at the zone's next quest hub
+		if #accepts == 0 and #groupDos == 0 and opts.zoneOffersFn and ns.Legs and ns.Legs.NextHub then
+			local okO, offers = pcall(opts.zoneOffersFn)
+			if okO and type(offers) == "table" then
+				local fit = {}
+				for _, o in ipairs(offers) do
+					if not ns.PickupLevelOK or ns.PickupLevelOK(o.level) then fit[#fit + 1] = o end
+				end
+				local okH, hub = pcall(ns.Legs.NextHub, player, fit)
+				if okH and hub then out[#out + 1] = hub; cur = hub end
+			end
+		end
 	end
 
 	-- Stops: objective areas and turn-in hubs.
@@ -1670,11 +1709,29 @@ function Route.Plan(player, stops, opts)
 	-- Order the stops. Planning: areas as a loop back to the hub you stand in (or to where you
 	-- are), hubs after their areas, then shorten. Keeping: areas in the order they had, hubs
 	-- placed after their areas where they cost least.
+	-- 1.17.1 rule kept: areas holding a quest on your watch list are swept first.
+	local watched
+	if QuestRouteDB and QuestRouteDB.watchedFirst ~= false and ns.Resync and ns.Resync.WatchedQuestSet then
+		local okW, set, nW = pcall(ns.Resync.WatchedQuestSet, dos)
+		if okW and type(set) == "table" and (nW or 0) > 0 then watched = set end
+	end
 	local seq = {}
 	if why then
-		seq = loopOrder(cur, cur, areas)
-		for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
-		seq = improveTour(cur, seq)
+		local wA, uA = {}, {}
+		for _, a in ipairs(areas) do
+			local w = false
+			if watched then for _, d in ipairs(a.members) do if d.questID and watched[d.questID] then w = true; break end end end
+			if w then wA[#wA + 1] = a else uA[#uA + 1] = a end
+		end
+		if #wA > 0 and #uA > 0 then
+			seq = loopOrder(cur, nil, wA)
+			for _, a in ipairs(loopOrder(seq[#seq] or cur, cur, uA)) do seq[#seq + 1] = a end
+			for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+		else
+			seq = loopOrder(cur, cur, areas)
+			for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+			seq = improveTour(cur, seq)
+		end
 	else
 		for _, a in ipairs(areas) do
 			local r = huge
@@ -1735,13 +1792,18 @@ function Route.Plan(player, stops, opts)
 	end
 	for _, s in ipairs(steps) do out[#out + 1] = s end
 	cur = steps[#steps] or cur
+	for _, s in ipairs(nearestPath(cur, groupDos)) do out[#out + 1] = s; cur = s end
 	for _, s in ipairs(nearestPath(cur, away)) do out[#out + 1] = s end
 	for _, s in ipairs(unlocated) do out[#out + 1] = s end
 	for _, s in ipairs(parked) do out[#out + 1] = s end
 
-	if why then loop.plans = loop.plans + 1 end
-	loop.keys, loop.qset, loop.zone, loop.why = keys, qset, zone, nil
-	Route._lastLoopWhy = why
+	-- opts.dry: a trial plan (the low-value pass); Route.CommitLoop keeps it if it is final
+	local commit = function()
+		if why then loop.plans = loop.plans + 1 end
+		loop.keys, loop.qset, loop.zone, loop.why = keys, qset, zone, nil
+		Route._lastLoopWhy = why
+	end
+	if opts.dry then loop.pending = commit else loop.pending = nil; commit() end
 	Route.HonorPrereqs(out)
 	return out
 end

@@ -2394,9 +2394,14 @@ local function rewriteVisibleTexts()
 				local head = table.concat(parts, "  |  ")
 				-- 1.17.1: the full refresh puts the "Suggested:" zone line first when there is
 				-- one. Update the distance/time line under it, not the suggested line.
-				local sug, body = cur:match("^(Suggested:[^\n]*)\n(.*)$")
-				if not sug and cur:match("^Suggested:") then
-					sug, body = cur, ""
+				-- 1.20.0: the zone advice line ("Outlevelled here", "Better for your level")
+				-- sits in the same place as the old "Suggested:" line.
+				local sug, body
+				for _, pfx in ipairs({ "Suggested:", "Outlevelled", "Better for" }) do
+					local p = "^(" .. pfx .. "[^\n]*)\n(.*)$"
+					sug, body = cur:match(p)
+					if not sug and cur:sub(1, #pfx) == pfx then sug, body = cur, "" end
+					if sug then break end
 				end
 				if not sug then body = cur end
 				local first, rest = body:match("^([^\n]*)\n(.*)$")
@@ -2529,7 +2534,8 @@ function UI.Refresh(forceScroll, keepScroll)
 			end
 			local rc = clean and CLEAN.dim or mutedInk()
 			ns.Compat.SetTextColor(m.right, rc[1], rc[2], rc[3], 1)
-			m.text:SetText(UI.TitleText(s, verb) .. ((it.pickup and s.classQuest) and "  |cff8cc4ffclass|r" or ""))
+			m.text:SetText(UI.TitleText(s, verb) .. ((it.pickup and s.classQuest) and "  |cff8cc4ffclass|r" or "")
+				.. ((it.pickup and s.groupKind) and ("  |cffff9933" .. s.groupKind .. "|r") or ""))
 			local d = ""
 			if it.unknown then d = "no location"
 			elseif st.player and (st.player.wx or st.player.x) and ns.Route then

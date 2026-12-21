@@ -6,6 +6,7 @@
 - **PICK UP HERE.** At a hub, quests within 150 yd from 3 levels below you to 2 above, class quests first. They stay out of the route until accepted. Click to point the arrow at the giver; shift-click to skip.
 - **Zone advice.** On reaching a hub, and at most every 5 minutes, the footer says if you outlevelled the zone or another zone fits better.
 - **Arrow fade.** The arrow fades inside a quest's objective area (60 yd in, 90 yd out). `/qroute arrowfade off` keeps it solid.
+- **Kept from earlier versions.** Selected quest first, then your class quests here; watched quests swept first; group/elite/dungeon objectives after the solo loop; red, gather-separately and above-level class quests parked last; prerequisites first; the next-quest-hub step when nothing is left nearby. Hide low-value steps no longer reshuffles the order every update; the classic skin's distance line keeps updating under a zone advice line; elite and group pick-ups are tagged.
 - **Setup check.** On a character's first login QuestRoute reports how many completed quests it found; those and quests with missing prerequisites are never suggested. `/qroute rescan` reads them again.
 
 ## 1.19.0 — December 21, 2026
