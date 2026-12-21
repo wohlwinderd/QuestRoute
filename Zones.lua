@@ -439,6 +439,38 @@ function Zones.Line(playerLevel, faction, difficulty, mapID)
 	return string.format("Suggested: %s  ·  %s", Zones.Format(z), label), z, target
 end
 
+-- 1.20.0: zone advice. Says something only when it matters: you have outlevelled the zone
+-- you are in, or another zone fits your level clearly better (it beats this zone even after
+-- the zone you stand in gets its +25). Worked out again when your level, your zone or the
+-- difficulty changes, when you reach a quest hub (Core forces it), and otherwise at most
+-- every ADVICE_SECS. Returns the line, or nil when the zone you are in is fine.
+Zones.ADVICE_SECS = 300
+local advice = { t = -1e9, key = nil, line = nil }
+function Zones.ResetAdvice() advice.t, advice.key, advice.line = -1e9, nil, nil end
+function Zones.AdviceLine(force)
+	local now = (GetTime and num(safe(GetTime))) or 0
+	local lvl = Zones.PlayerLevel()
+	local mid = Zones.PlayerMap()
+	local cur = mid and Zones.ForMap(mid)
+	local diff = Zones.GetDifficulty()
+	local key = tostring(lvl) .. ":" .. tostring(cur and cur.mapID) .. ":" .. tostring(diff)
+	if not force and advice.key == key and now - advice.t < Zones.ADVICE_SECS then return advice.line end
+	advice.t, advice.key = now, key
+	local best = Zones.Suggest(lvl, nil, diff, mid)
+	local line
+	if best and not (cur and cur.mapID and best.mapID and sameZone(best.mapID, cur.mapID)) then
+		if cur and cur.max and lvl > cur.max then
+			line = "Outlevelled here · try " .. Zones.Format(best)
+		elseif cur then
+			line = "Better for your level: " .. Zones.Format(best)
+		else
+			line = "Suggested: " .. Zones.Format(best)
+		end
+	end
+	advice.line = line
+	return line
+end
+
 -- Used when sorting nearby / discovered pick-ups. Higher is better.
 function Zones.QuestScore(questLevel, mapID, playerLevel, difficulty)
 	playerLevel = Zones.PlayerLevel(playerLevel)

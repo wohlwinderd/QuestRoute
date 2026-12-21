@@ -317,6 +317,13 @@ local function completed(qid)
 end
 function DB.MarkTurnedIn(qid) qid = num(qid); if qid then turnedIn[qid] = true; if doneSet then doneSet[qid] = true end end end
 function DB.ResetCompleted() doneSet = nil end
+-- 1.20.0: how many quests the server says this character has turned in (the setup check).
+function DB.CompletedCount()
+	local n = 0
+	for _ in pairs(completedSet()) do n = n + 1 end
+	for id in pairs(turnedIn) do if not doneSet[id] then n = n + 1 end end
+	return n
+end
 local function inLog(qid)
 	if not (C_QuestLog and C_QuestLog.GetLogIndexForQuestID) then return false end
 	local i = num(safe(C_QuestLog.GetLogIndexForQuestID, qid))

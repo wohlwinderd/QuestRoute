@@ -1316,3 +1316,432 @@ function Route.Settle(player, order)
 	for i = 1, #order do order[i] = out[i] end
 	return order
 end
+
+---------------------------------------------------------------------------
+-- 1.20.0: the loop planner (the default; /qroute planner classic restores the old chain of
+-- Legs, Settle, Resync and Batch passes). The route is built from the quests in your log:
+--   1. hub      ready turn-ins where you stand (and a quest you picked yourself) go first,
+--   2. loop     every objective in the zone as ONE trip: nearby objectives form an area, the
+--               areas are visited in a loop that starts where you are and ends back at the
+--               hub, so the field is crossed once,
+--   3. back     the turn-ins, together, at the end of the loop.
+-- A finished quest's turn-in waits for the end of the loop unless it is on the way (less than
+-- LOOP.ON_WAY_YD of detour). The loop is kept while you play: finishing an objective only
+-- removes it. It is planned again when the quests in your log change (accept, abandon, turn
+-- in), when you change zone, or when you walk far from everything left in it.
+-- Steps in other zones follow, then steps with no location, then parked steps (red, items with
+-- no source, class quests above you: Route.ParkReason).
+-- Reuses Route.Dist, Route.Cluster, Route.ParkReason, Route.HonorPrereqs and the select rule.
+---------------------------------------------------------------------------
+local LOOP = {
+	AREA_YD = 150,     -- objectives this close together are done as one area
+	HUB_YD = 150,      -- turn-ins this close to you: you are at the hub
+	ON_WAY_YD = 100,   -- a turn-in costing less than this detour is handed in on the way
+	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
+	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
+}
+Route.LOOP = LOOP
+
+local loop = { keys = nil, qset = nil, zone = nil, why = nil, plans = 0 }
+Route._loop = loop
+function Route.ResetLoop()
+	loop.keys, loop.qset, loop.zone, loop.why = nil, nil, nil, "reset"
+end
+
+local function posOf(p)
+	if not p then return nil end
+	return { wx = p.wx, wy = p.wy, inst = p.inst, mapID = p.mapID, zoneID = p.zoneID, contMap = p.contMap, x = p.x, y = p.y }
+end
+
+-- Length of start -> seq[1] -> ... -> seq[n] -> finish (finish optional).
+local function pathLen(start, seq, finish)
+	local total, prev = 0, start
+	for _, s in ipairs(seq) do
+		if prev then total = total + dist(prev, s) end
+		prev = s
+	end
+	if finish and prev then total = total + dist(prev, finish) end
+	return total
+end
+
+-- Areas in a loop from `start` back to `finish`: nearest neighbour, then 2-opt with both ends
+-- fixed (reverse any stretch that shortens the loop).
+local function loopOrder(start, finish, nodes)
+	local left, seq, cur = {}, {}, start
+	for i, n in ipairs(nodes) do left[i] = n end
+	while #left > 0 do
+		local bi, bd = 1, huge
+		for i, n in ipairs(left) do
+			local d = cur and dist(cur, n) or 0
+			if d < bd then bi, bd = i, d end
+		end
+		cur = table.remove(left, bi)
+		seq[#seq + 1] = cur
+	end
+	local n = #seq
+	if n < 3 then
+		-- two areas: pick the direction that is shorter back to the hub
+		if n == 2 and finish and pathLen(start, { seq[2], seq[1] }, finish) + 0.5 < pathLen(start, seq, finish) then
+			seq[1], seq[2] = seq[2], seq[1]
+		end
+		return seq
+	end
+	for _ = 1, LOOP.OPT_ROUNDS do
+		local improved = false
+		for i = 1, n - 1 do
+			for j = i + 1, n do
+				local a, b = (i == 1) and start or seq[i - 1], seq[i]
+				local c, d = seq[j], seq[j + 1] or finish
+				local before = (a and dist(a, b) or 0) + (d and dist(c, d) or 0)
+				local after = (a and dist(a, c) or 0) + (d and dist(b, d) or 0)
+				if after + 0.5 < before then
+					local l, r = i, j
+					while l < r do seq[l], seq[r] = seq[r], seq[l]; l, r = l + 1, r - 1 end
+					improved = true
+				end
+			end
+		end
+		if not improved then break end
+	end
+	return seq
+end
+
+-- Steps of one area, nearest first from where you enter it.
+local function areaWalk(entry, members)
+	local left, out, cur = {}, {}, entry
+	for i, m in ipairs(members) do left[i] = m end
+	while #left > 0 do
+		local bi, bd = 1, huge
+		for i, m in ipairs(left) do
+			local d = cur and dist(cur, m) or 0
+			if d < bd or (d == bd and (m.questID or 0) < (left[bi].questID or 0)) then bi, bd = i, d end
+		end
+		cur = table.remove(left, bi)
+		out[#out + 1] = cur
+	end
+	return out
+end
+
+-- Nearest-first open path (turn-ins, other zones).
+local function nearestPath(start, steps)
+	local left, out, cur = {}, {}, start
+	for i, s in ipairs(steps) do left[i] = s end
+	while #left > 0 do
+		local bi, bd = 1, huge
+		for i, s in ipairs(left) do
+			local d = cur and dist(cur, s) or 0
+			if d < bd then bi, bd = i, d end
+		end
+		cur = table.remove(left, bi)
+		out[#out + 1] = cur
+	end
+	return out
+end
+
+local function questSet(steps)
+	local ids = {}
+	for _, s in ipairs(steps) do
+		if s.questID and s.stepType ~= "ACCEPT" then ids[#ids + 1] = s.questID end
+	end
+	table.sort(ids)
+	local out, last = {}, nil
+	for _, id in ipairs(ids) do if id ~= last then out[#out + 1] = tostring(id); last = id end end
+	return table.concat(out, ",")
+end
+
+-- Put each turn-in into the loop where it costs less than ON_WAY_YD of detour; return the rest.
+local function slotOnTheWay(start, seq, turnins)
+	local rest = {}
+	for _, t in ipairs(turnins) do
+		local bestI, bestCost = nil, LOOP.ON_WAY_YD
+		for i = 1, #seq do
+			local a = (i == 1) and start or seq[i - 1]
+			local b = seq[i]
+			if a then
+				local cost = dist(a, t) + dist(t, b) - dist(a, b)
+				if cost < bestCost then bestI, bestCost = i, cost end
+			end
+		end
+		if bestI then table.insert(seq, bestI, t) else rest[#rest + 1] = t end
+	end
+	return seq, rest
+end
+
+-- Where a quest in your log is turned in: the step's own value (tests), else the bundled
+-- finisher NPC / object nearest to its objective, in the same zone. Cached per quest.
+local turninCache = {}
+function Route.ResetTurninCache() for k in pairs(turninCache) do turninCache[k] = nil end end
+local function turninPoint(s)
+	if s.turninAt then return s.turninAt end
+	local qid = s.questID
+	if not (qid and qid > 0) then return nil end
+	local c = turninCache[qid]
+	if c ~= nil then return c or nil end
+	local best, bd = nil, huge
+	local F = ns.Forever
+	local pts = F and F.FinisherPoints and F.FinisherPoints(qid) or {}
+	for _, p in ipairs(pts) do
+		if located(p) and sameZone(s, p) then
+			local d = dist(s, p)
+			if d < bd then best, bd = p, d end
+		end
+	end
+	turninCache[qid] = best or false
+	return best
+end
+Route._turninPoint = turninPoint
+
+-- The tour over a zone: each objective area is a stop, each turn-in hub (turn-in spots within
+-- HUB_YD of each other) is a stop. A hub comes after every area whose quests are turned in
+-- there, so a hub is visited once, with everything to hand in. Built by visiting the areas as
+-- a loop and putting each hub after its last area where it costs least, then shortened by
+-- moving single stops and reversing stretches as long as every hub stays after its areas.
+local function tourCost(start, seq)
+	local total, prev = 0, start
+	for _, n in ipairs(seq) do
+		if prev then total = total + dist(prev, n) end
+		prev = n
+	end
+	return total
+end
+
+local function tourValid(seq)
+	local seen = {}
+	for _, n in ipairs(seq) do
+		if n.feeders then
+			for a in pairs(n.feeders) do if not seen[a] then return false end end
+		end
+		seen[n] = true
+	end
+	return true
+end
+
+local function insertHub(start, seq, h)
+	local first = 1
+	for i, n in ipairs(seq) do if h.feeders and h.feeders[n] then first = i + 1 end end
+	local bi, bc = #seq + 1, huge
+	for i = first, #seq + 1 do
+		local a = (i == 1) and start or seq[i - 1]
+		local b = seq[i]
+		local c = (a and dist(a, h) or 0) + (b and dist(h, b) or 0) - ((a and b) and dist(a, b) or 0)
+		if c < bc then bi, bc = i, c end
+	end
+	table.insert(seq, bi, h)
+end
+
+local function improveTour(start, seq)
+	local n = #seq
+	if n < 2 then return seq end
+	local best = tourCost(start, seq)
+	for _ = 1, LOOP.OPT_ROUNDS do
+		local improved = false
+		-- move one stop
+		for i = 1, n do
+			for j = 1, n do
+				if i ~= j then
+					local cand = {}
+					for k, x in ipairs(seq) do cand[k] = x end
+					local x = table.remove(cand, i)
+					table.insert(cand, j, x)
+					if tourValid(cand) then
+						local c = tourCost(start, cand)
+						if c + 0.5 < best then seq, best, improved = cand, c, true end
+					end
+				end
+			end
+		end
+		-- reverse a stretch
+		for i = 1, n - 1 do
+			for j = i + 1, n do
+				local cand = {}
+				for k, x in ipairs(seq) do cand[k] = x end
+				local l, r = i, j
+				while l < r do cand[l], cand[r] = cand[r], cand[l]; l, r = l + 1, r - 1 end
+				if tourValid(cand) then
+					local c = tourCost(start, cand)
+					if c + 0.5 < best then seq, best, improved = cand, c, true end
+				end
+			end
+		end
+		if not improved then break end
+	end
+	return seq
+end
+
+local function nodeAt(list)
+	local wx, wy, nw, x, y, nxy = 0, 0, 0, 0, 0, 0
+	for _, m in ipairs(list) do
+		if m.wx and m.wy then wx, wy, nw = wx + m.wx, wy + m.wy, nw + 1 end
+		if m.x and m.y then x, y, nxy = x + m.x, y + m.y, nxy + 1 end
+	end
+	local f = list[1]
+	local n = { inst = f.inst, mapID = f.mapID, zoneID = f.zoneID, contMap = f.contMap }
+	if nw > 0 then n.wx, n.wy = wx / nw, wy / nw end
+	if nxy > 0 then n.x, n.y = x / nxy, y / nxy end
+	return n
+end
+
+function Route.Plan(player, stops, opts)
+	opts = opts or {}
+	local level = (ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel()) or 0
+	local sel = opts.selectID
+	local head, here, away, unlocated, parked = {}, {}, {}, {}, {}
+	for _, s in ipairs(stops or {}) do
+		s.parked, s.selectFirst, s.classFirst, s.inLeg = nil, nil, nil, nil
+		if sel and s.questID == sel and (not ns.Select or not ns.Select.IsEligible or ns.Select.IsEligible(s, level)) then
+			s.selectFirst = true
+			head[#head + 1] = s
+		else
+			local why = Route.ParkReason(s, level)
+			if why then s.parked = why; parked[#parked + 1] = s
+			elseif not located(s) then unlocated[#unlocated + 1] = s
+			elseif player and not sameZone(player, s) then away[#away + 1] = s
+			else here[#here + 1] = s end
+		end
+	end
+	table.sort(head, function(a, b) return (STEP_RANK[a.stepType] or 9) < (STEP_RANK[b.stepType] or 9) end)
+
+	local dos, turnins, accepts = {}, {}, {}
+	for _, s in ipairs(here) do
+		if s.stepType == "TURNIN" then turnins[#turnins + 1] = s
+		elseif s.stepType == "ACCEPT" then accepts[#accepts + 1] = s
+		else dos[#dos + 1] = s end
+	end
+	local start = posOf(player)
+	local hasPos = start and (start.wx or start.x)
+
+	-- Keep the plan, or make it again?
+	local qset = questSet(stops or {})
+	local zone = player and player.zoneID
+	local why
+	if not loop.keys then why = loop.why or "new"
+	elseif loop.qset ~= qset then why = "quests"
+	elseif loop.zone ~= zone then why = "zone"
+	elseif hasPos and #dos > 0 then
+		local near = false
+		for _, s in ipairs(dos) do if dist(start, s) <= LOOP.LEAVE_YD then near = true; break end end
+		for _, s in ipairs(turnins) do if near then break end; if dist(start, s) <= LOOP.LEAVE_YD then near = true end end
+		if not near then why = "left" end
+	end
+	local rank = {}
+	if not why then for i, k in ipairs(loop.keys) do rank[k] = i end end
+
+	local out, cur = {}, start
+	for _, s in ipairs(head) do out[#out + 1] = s end
+	-- turn-ins where you stand go first
+	local hubNow, laterT = {}, {}
+	for _, t in ipairs(turnins) do
+		if hasPos and dist(start, t) <= LOOP.HUB_YD then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
+	end
+	for _, t in ipairs(nearestPath(cur, hubNow)) do out[#out + 1] = t; cur = t end
+	-- pick-ups only reach the route when there is nothing else to do (the next hub to go to)
+	if #dos == 0 and #turnins == 0 and #head == 0 then
+		for _, s in ipairs(nearestPath(cur, accepts)) do out[#out + 1] = s; cur = s end
+	end
+
+	-- Stops: objective areas and turn-in hubs.
+	local areas = {}
+	for _, c in ipairs(Route.Cluster(dos, LOOP.AREA_YD)) do
+		local a = nodeAt(c.members)
+		a.members, a.isArea = c.members, true
+		areas[#areas + 1] = a
+	end
+	local areaOf = {}
+	for _, a in ipairs(areas) do for _, m in ipairs(a.members) do areaOf[m] = a end end
+	local spots = {}
+	for _, t in ipairs(laterT) do spots[#spots + 1] = { wx = t.wx, wy = t.wy, inst = t.inst, mapID = t.mapID, zoneID = t.zoneID, x = t.x, y = t.y, contMap = t.contMap, ref = t } end
+	for _, d in ipairs(dos) do
+		local p = turninPoint(d)
+		if p and located(p) and sameZone(d, p) then
+			spots[#spots + 1] = { wx = p.wx, wy = p.wy, inst = p.inst, mapID = p.mapID, zoneID = p.zoneID, x = p.x, y = p.y, contMap = p.contMap, ref = d, future = true }
+		end
+	end
+	local hubs = {}
+	for _, c in ipairs(Route.Cluster(spots, LOOP.HUB_YD)) do
+		local h = nodeAt(c.members)
+		h.turnins, h.feeders = {}, {}
+		for _, m in ipairs(c.members) do
+			if m.future then h.feeders[areaOf[m.ref]] = true else table.insert(h.turnins, m.ref) end
+		end
+		if next(h.feeders) == nil then h.feeders = nil end
+		hubs[#hubs + 1] = h
+	end
+
+	-- Order the stops. Planning: areas as a loop back to the hub you stand in (or to where you
+	-- are), hubs after their areas, then shorten. Keeping: areas in the order they had, hubs
+	-- placed after their areas where they cost least.
+	local seq = {}
+	if why then
+		seq = loopOrder(cur, cur, areas)
+		for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+		seq = improveTour(cur, seq)
+	else
+		for _, a in ipairs(areas) do
+			local r = huge
+			for _, d in ipairs(a.members) do local k = rank[stopKey(d)]; if k and k < r then r = k end end
+			a._rank = r
+		end
+		local ranked = {}
+		for i, a in ipairs(areas) do ranked[i] = a end
+		table.sort(ranked, function(x, y) return x._rank < y._rank end)
+		-- an area whose objectives are new (rank huge) goes where it adds the least walking
+		for _, a in ipairs(ranked) do
+			if a._rank == huge then
+				local bi, bc = #seq + 1, huge
+				for i = 1, #seq + 1 do
+					local p, q = (i == 1) and cur or seq[i - 1], seq[i]
+					local c = (p and dist(p, a) or 0) + (q and dist(a, q) or 0) - ((p and q) and dist(p, q) or 0)
+					if c < bc then bi, bc = i, c end
+				end
+				table.insert(seq, bi, a)
+			else
+				seq[#seq + 1] = a
+			end
+		end
+		for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+	end
+
+	-- Expand: an area's objectives nearest-first from where you enter it (or in the kept order);
+	-- a hub's turn-ins nearest-first. A hub with nothing ready yet adds no step.
+	local keys = {}
+	local steps = {}
+	local entry = cur
+	for _, n in ipairs(seq) do
+		if n.isArea then
+			local walk
+			if why then
+				walk = areaWalk(entry, n.members)
+			else
+				walk = {}
+				for i, d in ipairs(n.members) do walk[i] = d end
+				table.sort(walk, function(x, y)
+					local rx, ry = rank[stopKey(x)] or huge, rank[stopKey(y)] or huge
+					if rx ~= ry then return rx < ry end
+					return (x.questID or 0) < (y.questID or 0)
+				end)
+			end
+			for _, d in ipairs(walk) do steps[#steps + 1] = d; keys[#keys + 1] = stopKey(d); entry = d end
+		else
+			local ready = n.turnins
+			if n.feeders and #steps > 0 then
+				-- this hub still waits for objectives: a ready turn-in here is handed in earlier
+				-- only when the walk already passes it (less than ON_WAY_YD of detour)
+				local _, rest = slotOnTheWay(cur, steps, ready)
+				ready = rest
+				entry = steps[#steps] or entry
+			end
+			for _, t in ipairs(nearestPath(entry, ready)) do steps[#steps + 1] = t; entry = t end
+		end
+	end
+	for _, s in ipairs(steps) do out[#out + 1] = s end
+	cur = steps[#steps] or cur
+	for _, s in ipairs(nearestPath(cur, away)) do out[#out + 1] = s end
+	for _, s in ipairs(unlocated) do out[#out + 1] = s end
+	for _, s in ipairs(parked) do out[#out + 1] = s end
+
+	if why then loop.plans = loop.plans + 1 end
+	loop.keys, loop.qset, loop.zone, loop.why = keys, qset, zone, nil
+	Route._lastLoopWhy = why
+	Route.HonorPrereqs(out)
+	return out
+end

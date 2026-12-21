@@ -1103,7 +1103,10 @@ local function rowOnEnter(self)
 		if o.finished then GameTooltip:AddLine(o.text, 0.5, 0.5, 0.5) else GameTooltip:AddLine(o.text, 1, 1, 1) end
 	end
 	if s.zoneName then GameTooltip:AddLine(string.format("%s  %.1f, %.1f", s.zoneName, (s.x or 0) * 100, (s.y or 0) * 100), 0.6, 0.8, 1) end
-	if not it.history then
+	if it.pickup then
+		if s.classQuest then GameTooltip:AddLine("Class quest", 0.55, 0.77, 1) end
+		GameTooltip:AddLine("Suggested pick-up. Left-click: point the arrow at the quest giver. Shift-click: never suggest it again.", 0.6, 0.6, 0.6, true)
+	elseif not it.history then
 		GameTooltip:AddLine("Left-click: make this the current step.  Right-click: open in quest log.  Shift-click: skip.", 0.6, 0.6, 0.6, true)
 	end
 	GameTooltip:Show()
@@ -1113,6 +1116,14 @@ local function rowOnClick(self, button)
 	local it = self.item
 	if not it or it.history then return end
 	local s = it.stop
+	if it.pickup then
+		if IsShiftKeyDown and IsShiftKeyDown() and ns.Steps and ns.Steps.SkipStep then
+			ns.Steps.SkipStep(s)
+		elseif ns.Arrow and ns.Arrow.SetManual and s.mapID and s.x and s.y then
+			ns.Arrow.SetManual(s.mapID, s.x, s.y, "Accept " .. (s.title or "?"))
+		end
+		return
+	end
 	if IsShiftKeyDown and IsShiftKeyDown() and not it.unknown then
 		ns.Steps.Select(s); ns.Steps.Skip(); return
 	end
@@ -1654,6 +1665,8 @@ function UI.Create()
 	useFont(frame.nowLabel, "Muted")
 	frame.nextLabel = frame.content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	useFont(frame.nextLabel, "Muted")
+	frame.pickLabel = frame.content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	useFont(frame.pickLabel, "Muted")
 	frame.more = makeText(frame.content, "", 120, 16, nil, function()
 		expandedNext = not expandedNext
 		UI.Refresh(false, true)
@@ -2364,7 +2377,7 @@ local function rewriteVisibleTexts()
 			if st.dungeonHidden and st.dungeonHidden > 0 then
 				footer = footer .. (footer ~= "" and "  \194\183  " or "") .. string.format("%d dungeon hidden", st.dungeonHidden)
 			end
-			local sug = ns.Zones and ns.Zones.Line and ns.Zones.Line()
+			local sug = ns.Zones and ns.Zones.AdviceLine and ns.Zones.AdviceLine()
 			if sug == "" then sug = nil end
 			frame.footer:SetText(joinSuggested(footer, sug))
 		end
@@ -2516,7 +2529,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			end
 			local rc = clean and CLEAN.dim or mutedInk()
 			ns.Compat.SetTextColor(m.right, rc[1], rc[2], rc[3], 1)
-			m.text:SetText(UI.TitleText(s, verb))
+			m.text:SetText(UI.TitleText(s, verb) .. ((it.pickup and s.classQuest) and "  |cff8cc4ffclass|r" or ""))
 			local d = ""
 			if it.unknown then d = "no location"
 			elseif st.player and (st.player.wx or st.player.x) and ns.Route then
@@ -2597,8 +2610,27 @@ function UI.Refresh(forceScroll, keepScroll)
 	end
 	if ns.Item and ns.Item.Update then pcall(ns.Item.Update) end
 
+	-- 1.20.0: quests to pick up at the hub you stand in (suggestions, not route steps).
+	local loopPlanner = (QuestRouteDB.planner or "loop") == "loop"
+	local pickups = (not collapsed and loopPlanner) and st.pickups or nil
+	if frame.pickLabel then
+		if pickups and #pickups > 0 then
+			y = y + 4
+			frame.pickLabel:ClearAllPoints()
+			frame.pickLabel:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -(y + 3))
+			frame.pickLabel:SetText("PICK UP HERE")
+			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.pickLabel, c[1], c[2], c[3], 1) end
+			frame.pickLabel:Show()
+			y = y + 16
+			for _, s in ipairs(pickups) do putMini({ stop = s, pickup = true }) end
+		else
+			frame.pickLabel:SetText(""); frame.pickLabel:Hide()
+		end
+	end
+
 	-- 1.17.0: compact "While you're here" drawer docked beneath NOW (isolated module, combat-safe).
-	if not collapsed and ns.WhileHere and ns.WhileHere.Render then
+	-- The loop planner suggests pick-ups at the hub instead, so the drawer is for classic only.
+	if not collapsed and not loopPlanner and ns.WhileHere and ns.WhileHere.Render then
 		local okW, newY = pcall(ns.WhileHere.Render, frame.content, y, st, cur)
 		if okW and type(newY) == "number" then y = newY end
 	elseif ns.WhileHere and ns.WhileHere.Hide then
@@ -2742,11 +2774,12 @@ function UI.Refresh(forceScroll, keepScroll)
 		footer = footer .. (footer ~= "" and sep or "") .. string.format("%d dungeon hidden", st.dungeonHidden)
 	end
 	-- 1.12.0: suggested zone from player level, difficulty and faction.
+	-- 1.20.0: only when it matters (outlevelled, or a clearly better zone; Zones.AdviceLine),
+	-- and the plain suggestion when there is nothing to do here.
 	local sugLine
-	if ns.Zones and ns.Zones.Line then
-		sugLine = ns.Zones.Line()
-		if sugLine == "" then sugLine = nil end
-	end
+	if ns.Zones and ns.Zones.AdviceLine then sugLine = ns.Zones.AdviceLine() end
+	if not sugLine and (nRoute + nUnknown) == 0 and ns.Zones and ns.Zones.Line then sugLine = ns.Zones.Line() end
+	if sugLine == "" then sugLine = nil end
 	if sugLine and (nRoute + nUnknown) > 0 then
 		footer = joinSuggested(footer, sugLine)
 	end

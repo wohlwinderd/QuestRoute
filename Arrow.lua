@@ -27,6 +27,14 @@ local arrivedAt
 
 local function db() QuestRouteDB.arrow = QuestRouteDB.arrow or {}; return QuestRouteDB.arrow end
 
+-- 1.20.0: inside a kill / collect / gather area the arrow fades out: within AREA_IN_YD of the
+-- nearest known spawn of the objective (the quest's objective area). It comes back past
+-- AREA_OUT_YD, or as soon as the step is no longer that objective. /qroute arrowfade on|off.
+local AREA_IN_YD, AREA_OUT_YD, FADE_PER_SEC, AREA_ALPHA = 60, 90, 3, 0.15
+Arrow.AREA_IN_YD, Arrow.AREA_OUT_YD = AREA_IN_YD, AREA_OUT_YD
+local inArea, wantFade, fadeA = false, false, 1
+function Arrow.InArea() return inArea end
+
 ---------------------------------------------------------------------------
 -- Pure math (tested outside the game)
 ---------------------------------------------------------------------------
@@ -410,8 +418,21 @@ local function setLabel(txt) if txt ~= lastLabel then lastLabel = txt; frame.lab
 local function setDist(txt) if txt ~= lastDistText then lastDistText = txt; frame.dist:SetText(txt) end end
 local function setEta(txt) if txt ~= lastEtaText then lastEtaText = txt; frame.eta:SetText(txt) end end
 
+local update
 function Arrow.Update(dt)
 	if not frame or not frame:IsShown() then return end
+	wantFade = false
+	update(dt)
+	local goal = wantFade and AREA_ALPHA or 1
+	if fadeA ~= goal then
+		local step = (tonumber(dt) or UPDATE_INTERVAL) * FADE_PER_SEC
+		if step <= 0 then step = UPDATE_INTERVAL * FADE_PER_SEC end
+		if goal < fadeA then fadeA = math.max(goal, fadeA - step) else fadeA = math.min(goal, fadeA + step) end
+		frame:SetAlpha(fadeA)
+	end
+end
+
+update = function(dt)
 	local p = ns.Data and ns.Data.GetPlayerPos and ns.Data.GetPlayerPos()
 	target = resolveTarget(p)
 	local t = target
@@ -432,6 +453,7 @@ function Arrow.Update(dt)
 	local fq = facing and floor(facing * 200) or false
 	if p and t == idleT and p == idleP and fq == idleF and checkOn == idleCheck
 		and not arrivedAt and not interacting and (not lastEtaText or lastEtaText == "") then
+		wantFade = inArea
 		return
 	end
 	if t ~= lastLabelT then
@@ -465,6 +487,12 @@ function Arrow.Update(dt)
 	-- Kill / collect / gather: stay on the nearest spawn even when you are
 	-- standing in the objective area (do not hide the arrow or the distance).
 	local stayOnObjective = (t.stepType == "DO" and not t.manual and not t.corpse and not t._travelHop and not t.waypoint)
+	if stayOnObjective and db().fadeInArea ~= false and type(t.objPoints) == "table" and #t.objPoints > 0 then
+		if dist <= AREA_IN_YD then inArea = true elseif dist > AREA_OUT_YD then inArea = false end
+	else
+		inArea = false
+	end
+	wantFade = inArea
 	if Arrow.CheckWanted(t, dist) then
 		showCheck(dist)
 		return

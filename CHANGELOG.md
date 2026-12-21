@@ -1,5 +1,13 @@
 # QuestRoute changelog
 
+## 1.20.0 — December 21, 2026
+
+- **The loop planner (new default, `/qroute planner loop|classic`).** Works only from the quests in your log: every objective area in the best order, then one trip back to hand them all in. A turn-in is slotted in early only when it costs under 100 yd. The order is kept while you play and re-planned only when your quests change, you change zone, or you wander far from the route.
+- **PICK UP HERE.** At a hub, quests within 150 yd from 3 levels below you to 2 above, class quests first. They stay out of the route until accepted. Click to point the arrow at the giver; shift-click to skip.
+- **Zone advice.** On reaching a hub, and at most every 5 minutes, the footer says if you outlevelled the zone or another zone fits better.
+- **Arrow fade.** The arrow fades inside a quest's objective area (60 yd in, 90 yd out). `/qroute arrowfade off` keeps it solid.
+- **Setup check.** On a character's first login QuestRoute reports how many completed quests it found; those and quests with missing prerequisites are never suggested. `/qroute rescan` reads them again.
+
 ## 1.19.0 — December 21, 2026
 
 - **A calmer guide window (new default look, `/qroute skin clean`).** Dark panel with soft rounded corners and one gold accent; the current step on a soft card; quest icons instead of dots in NEXT; distance, XP and time on one quiet line; a one-line footer with the suggested zone under it. Quest names keep their difficulty colour and level. `/qroute skin blizzard` restores the previous look.

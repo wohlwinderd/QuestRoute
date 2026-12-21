@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local Log = {}
 ns.Changelog = Log
 
-Log.version = "1.19.0"
+Log.version = "1.20.0"
 
 -- date is a short player-facing string. notes are plain sentences, no markup.
 Log.author = "Raxxiety"
@@ -33,6 +33,17 @@ function Log.ApplyCredit(fs)
 end
 
 Log.releases = {
+	{
+		version = "1.20.0",
+		date = "December 21, 2026",
+		notes = {
+			"New: the loop planner (the new default). The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, so you are no longer sent back to a quest giver after each quest. A turn-in is slotted in early only when it costs under 100 yards of detour. The order is kept while you play and is only re-planned when your quests change, you change zone, or you wander far from the route. /qroute planner classic brings back the 1.19 order.",
+			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, from 3 levels below you to 2 above, class quests first. They stay out of the route until you accept them. Click one to point the arrow at its giver; shift-click to skip it.",
+			"New: zone advice. When you reach a hub, and at most every 5 minutes after, the footer says if you have outlevelled the zone or if another zone fits your level better.",
+			"New: the arrow fades once you are inside a quest's objective area (within 60 yards of the nearest known spawn) and comes back past 90 yards. /qroute arrowfade off keeps it solid.",
+			"New: setup check. The first time a character logs in, QuestRoute reads the quests it has already turned in and says how many it found; those quests, and quests whose prerequisites are missing, are never suggested. /qroute rescan reads the list again. /reload is enough; this version adds no new TOC file.",
+		},
+	},
 	{
 		version = "1.19.0",
 		date = "December 21, 2026",
