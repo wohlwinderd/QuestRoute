@@ -1001,9 +1001,13 @@ local function onEvent(self, event, arg1, arg2)
 		end
 		return
 	end
-	if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" or event == "QUEST_POI_UPDATE" then
+	-- 1.20.0: QUEST_POI_UPDATE is the game's map markers arriving (often a moment after you
+	-- accept a quest): rebuild even when no count changed, or a new quest keeps its first,
+	-- unknown or Forever-data location until something else happens.
+	if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
 		if ns.OnQuestProgressEvent and not ns.OnQuestProgressEvent() then return end
 	end
+	if event == "QUEST_POI_UPDATE" then ns.RequestUpdate(1.0); return end
 	ns.RequestUpdate(0.3)
 end
 ev:SetScript("OnEvent", onEvent)

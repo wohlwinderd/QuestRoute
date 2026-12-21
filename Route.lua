@@ -1335,11 +1335,15 @@ end
 ---------------------------------------------------------------------------
 local LOOP = {
 	AREA_YD = 150,     -- objectives this close together are done as one area
-	HUB_YD = 150,      -- turn-ins this close to you: you are at the hub
+	HUB_YD = 150,      -- turn-in spots this close together are one hub
+	AT_NPC_YD = 40,    -- a ready turn-in this close to you is handed in first (you are there)
 	ON_WAY_YD = 100,   -- a turn-in costing less than this detour is handed in on the way
 	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
 	CROSS_ZONE_YD = 2500, -- a turn-in this close counts for the hub even over a zone border
 	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
+	FINISH = "hub",    -- the loop ends at the hub you hand most quests in at ("start", "open": tests)
+	LATE_READY = false, -- true: a hub with only ready turn-ins waits for the end of the loop (tested: longer)
+	TURN_YD = 60,      -- start a loop at its nearer end when that costs at most this much more
 }
 Route.LOOP = LOOP
 
@@ -1409,10 +1413,12 @@ local function loopOrder(start, finish, nodes)
 		end
 		if not improved then break end
 	end
-	-- a loop back to where you stand is as long either way round: start with the nearer end
-	if finish and start and n >= 2 and dist(start, finish) < 1 and dist(start, seq[n]) + 0.5 < dist(start, seq[1]) then
-		local l, r = 1, n
-		while l < r do seq[l], seq[r] = seq[r], seq[l]; l, r = l + 1, r - 1 end
+	-- A loop back to (near) where you stand is about as long either way round: start with the
+	-- nearer end when going round the other way costs at most LOOP.TURN_YD more.
+	if start and n >= 2 and dist(start, seq[n]) + 0.5 < dist(start, seq[1]) then
+		local rev = {}
+		for i = 1, n do rev[i] = seq[n + 1 - i] end
+		if pathLen(start, rev, finish) <= pathLen(start, seq, finish) + LOOP.TURN_YD then seq = rev end
 	end
 	return seq
 end
@@ -1663,7 +1669,7 @@ function Route.Plan(player, stops, opts)
 	-- turn-ins where you stand go first
 	local hubNow, laterT = {}, {}
 	for _, t in ipairs(turnins) do
-		if hasPos and dist(start, t) <= LOOP.HUB_YD then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
+		if hasPos and dist(start, t) <= LOOP.AT_NPC_YD then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
 	end
 	for _, t in ipairs(nearestPath(cur, hubNow)) do out[#out + 1] = t; cur = t end
 	for _, s in ipairs(nearestPath(cur, lead)) do out[#out + 1] = s; cur = s end
@@ -1722,6 +1728,28 @@ function Route.Plan(player, stops, opts)
 		local okW, set, nW = pcall(ns.Resync.WatchedQuestSet, dos)
 		if okW and type(set) == "table" and (nW or 0) > 0 then watched = set end
 	end
+	-- A hub that waits for objectives out here goes after them, where it costs least. A hub with
+	-- only ready turn-ins (nothing else of yours is handed in there) waits for the end of the
+	-- loop when LOOP.LATE_READY; its turn-ins are handed in earlier only when the walk passes
+	-- them (slotOnTheWay).
+	local fedHubs, lateHubs = {}, {}
+	for _, h in ipairs(hubs) do
+		if h.feeders or not LOOP.LATE_READY or #areas == 0 then fedHubs[#fedHubs + 1] = h else lateHubs[#lateHubs + 1] = h end
+	end
+	-- Where the loop of objective areas ends: the hub you will hand most quests in at
+	-- (ready now or after the objectives out here), nearest on a tie; else where you stand.
+	local finish = cur
+	if LOOP.FINISH ~= "start" then
+		local home, homeN, homeD
+		for _, h in ipairs(hubs) do
+			local nf = 0
+			if h.feeders then for _ in pairs(h.feeders) do nf = nf + 1 end end
+			local nh = #h.turnins + nf
+			local dh = hasPos and dist(cur, h) or 0
+			if not home or nh > homeN or (nh == homeN and dh < homeD) then home, homeN, homeD = h, nh, dh end
+		end
+		if LOOP.FINISH == "open" then finish = nil else finish = home or cur end
+	end
 	local seq = {}
 	if why then
 		local wA, uA = {}, {}
@@ -1732,12 +1760,24 @@ function Route.Plan(player, stops, opts)
 		end
 		if #wA > 0 and #uA > 0 then
 			seq = loopOrder(cur, nil, wA)
-			for _, a in ipairs(loopOrder(seq[#seq] or cur, cur, uA)) do seq[#seq + 1] = a end
-			for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+			for _, a in ipairs(loopOrder(seq[#seq] or cur, finish, uA)) do seq[#seq + 1] = a end
+			for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
 		else
-			seq = loopOrder(cur, cur, areas)
-			for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+			seq = loopOrder(cur, finish, areas)
+			for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
 			seq = improveTour(cur, seq)
+			-- the same loop the other way round often costs about the same: then start with
+			-- the nearer area (you are standing next to it) instead of walking past it
+			if #areas >= 2 and hasPos then
+				local firstA, lastA
+				for _, n in ipairs(seq) do if n.isArea then firstA = firstA or n; lastA = n end end
+				if firstA and lastA and dist(cur, lastA) + 0.5 < dist(cur, firstA) then
+					local rev = {}
+					for i = #seq, 1, -1 do if seq[i].isArea then rev[#rev + 1] = seq[i] end end
+					for _, h in ipairs(fedHubs) do insertHub(cur, rev, h) end
+					if tourValid(rev) and tourCost(cur, rev) <= tourCost(cur, seq) + LOOP.TURN_YD then seq = rev end
+				end
+			end
 		end
 	else
 		for _, a in ipairs(areas) do
@@ -1762,8 +1802,9 @@ function Route.Plan(player, stops, opts)
 				seq[#seq + 1] = a
 			end
 		end
-		for _, h in ipairs(hubs) do insertHub(cur, seq, h) end
+		for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
 	end
+	for _, h in ipairs(nearestPath(seq[#seq] or cur, lateHubs)) do seq[#seq + 1] = h end
 
 	-- Expand: an area's objectives nearest-first from where you enter it (or in the kept order);
 	-- a hub's turn-ins nearest-first. A hub with nothing ready yet adds no step.
@@ -1787,7 +1828,7 @@ function Route.Plan(player, stops, opts)
 			for _, d in ipairs(walk) do steps[#steps + 1] = d; keys[#keys + 1] = stopKey(d); entry = d end
 		else
 			local ready = n.turnins
-			if n.feeders and #steps > 0 then
+			if (n.feeders or LOOP.LATE_READY) and #steps > 0 then
 				-- this hub still waits for objectives: a ready turn-in here is handed in earlier
 				-- only when the walk already passes it (less than ON_WAY_YD of detour)
 				local _, rest = slotOnTheWay(cur, steps, ready)
