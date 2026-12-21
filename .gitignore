@@ -1,0 +1,9 @@
+# Editor and OS clutter
+.DS_Store
+Thumbs.db
+*.swp
+*.zip
+# Local dev folders
+dev/
+.idea/
+.vscode/

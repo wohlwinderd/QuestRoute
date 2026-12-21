@@ -1,0 +1,58 @@
+## Interface: 16001
+# Interface 16001 = WoW: Forever 1.60.1 (verified against build 1.60.1.70862, Nov 7 2026).
+# If a Forever patch bumps the version (e.g. 1.60.2 -> 16002), update the number above,
+# or tick "Load out of date AddOns" on the character-select AddOns screen.
+# Run  /dump select(4, GetBuildInfo())  in game to see the current interface number.
+# When files are added to this list, fully restart the game: /reload does not load new files.
+## Title: QuestRoute
+## Notes: Live route from your quest log: steps, arrow, pins, nearby pick-ups, nameplate marks, XP/time. Not a speedrun guide.
+## Author: Raxxiety
+## Version: 1.18.0
+## X-Website: https://www.twitch.tv/raxxiety
+## X-Build: 1.60.1.70862
+## OptionalDeps: Polestar, ShortestPathForever, OpenMap, Questie
+## SavedVariables: QuestRouteDB, QuestRouteLearnDB
+## SavedVariablesPerCharacter: QuestRouteCharDB
+## X-License: GPL-3.0 (quest data from QuestieDB 1.1.15 Forever, GPLv3, by the QuestieDB/Questie contributors; Shortest Path Forever travel network, GPL-3.0-or-later; InFlight times, MIT; optional terrain walks via an installed Polestar (GPL-3.0-or-later, router from Shortest Path Forever by Cillian Berragan); NOW / NEXT window arrangement inspired by Factoruide Guide, MIT, no code or art used; see LICENSE, THIRD_PARTY and README)
+
+Compat.lua
+Data.lua
+QuestDB.lua
+Data\QDB_NPC.lua
+Data\QDB_Obj.lua
+Data\QDB_Item.lua
+Data\QDB_Quest.lua
+Data\Forever_NPC.lua
+Data\Forever_Obj.lua
+Data\Forever_Quest.lua
+Data\ZoneLevels.lua
+Forever.lua
+Data\TravelNet.lua
+Learn.lua
+Route.lua
+Legs.lua
+Resync.lua
+Pathing.lua
+Travel.lua
+XP.lua
+Zones.lua
+Discover.lua
+Steps.lua
+Select.lua
+QuestieCompat.lua
+UI.lua
+WhileHere.lua
+Nearby.lua
+Skipped.lua
+Objectives.lua
+Arrow.lua
+MapPins.lua
+Automation.lua
+ItemButton.lua
+Tips.lua
+Changelog.lua
+Commands.lua
+Options.lua
+MinimapButton.lua
+Tutorial.lua
+Core.lua

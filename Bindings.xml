@@ -1,0 +1,15 @@
+<Bindings>
+	<Binding name="QUESTROUTE_NEXT" header="QUESTROUTE" category="BINDING_HEADER_QUESTROUTE">
+		QuestRoute_NextStep()
+	</Binding>
+	<Binding name="QUESTROUTE_PREV" category="BINDING_HEADER_QUESTROUTE">
+		QuestRoute_PrevStep()
+	</Binding>
+	<Binding name="QUESTROUTE_SKIP" category="BINDING_HEADER_QUESTROUTE">
+		QuestRoute_SkipStep()
+	</Binding>
+	<Binding name="QUESTROUTE_TOGGLE" category="BINDING_HEADER_QUESTROUTE">
+		QuestRoute_Toggle()
+	</Binding>
+	<Binding name="CLICK QuestRouteItemButton:LeftButton" category="BINDING_HEADER_QUESTROUTE" />
+</Bindings>
