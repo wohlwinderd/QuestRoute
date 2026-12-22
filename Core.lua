@@ -293,6 +293,17 @@ function ns.Recompute()
 			end
 			unknown = keptU
 		end
+		-- PvP quests (battlegrounds, Darkspear Islands, Field of Honor) are never routed
+		if ns.QuestDB and ns.QuestDB.IsPvP then
+			local function noPvP(list)
+				local kept = {}
+				for _, st_ in ipairs(list) do
+					if ns.QuestDB.IsPvP(st_.questID) then dungeonHidden = dungeonHidden + 1 else kept[#kept + 1] = st_ end
+				end
+				return kept
+			end
+			stops, unknown = noPvP(stops), noPvP(unknown)
+		end
 		pipe.dungeonHidden, pipe.afterDungeonLoc, pipe.afterDungeonUnk = dungeonHidden, #stops, #unknown
 		if keepID then
 			stops = restoreKept(stops, preDungeonStops)
@@ -602,6 +613,7 @@ function ns.HistoryCheck(manual)
 	local DB = ns.QuestDB
 	if not (DB and DB.CompletedCount) then return end
 	if DB.ResetCompleted then DB.ResetCompleted() end
+	if ns.Zones and ns.Zones.InvalidateSuggest then ns.Zones.InvalidateSuggest() end
 	local n = DB.CompletedCount()
 	local lvl = tonumber(UnitLevel and UnitLevel("player")) or 1
 	QuestRouteCharDB = QuestRouteCharDB or {}
@@ -965,6 +977,7 @@ local function onEvent(self, event, arg1, arg2)
 		local qid = tonumber(arg1)
 		if qid then
 			if ns.QuestDB.MarkTurnedIn then ns.QuestDB.MarkTurnedIn(qid) end
+			if ns.Zones and ns.Zones.InvalidateSuggest then ns.Zones.InvalidateSuggest() end
 			if Data.ForgetLogQuest then Data.ForgetLogQuest(qid) end
 			Steps.AddHistory({ stepType = "TURNIN", title = titleFor(qid), questID = qid }, "done")
 			Steps.PruneSkipped(qid)

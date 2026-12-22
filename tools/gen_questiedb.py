@@ -174,7 +174,10 @@ def join(v):
     return ','.join(str(x) for x in v)
 
 
-QUEST_KEYS = ['l', 'm', 'r', 'c', 'xp', 'p', 'g', 'x', 'd', 'z', 'sn', 'so', 'en', 'eo', 'on', 'oo', 'oi', 'te']
+# PvP quests: sorted under a battleground (Alterac Valley 2597, Warsong Gulch 3277, Arathi Basin 3358)
+# or under Forever's Darkspear Islands PvP zone (areas mapped to uiMap 2524); or a Field of Honor week
+PVP_AREAS = {2597, 3277, 3358}
+QUEST_KEYS = ['l', 'm', 'r', 'c', 'xp', 'p', 'g', 'x', 'd', 'pv', 'z', 'sn', 'so', 'en', 'eo', 'on', 'oo', 'oi', 'te']
 used_npc, used_obj, used_item, starter_npc, named_npc = set(), set(), set(), set(), set()
 q_out, givers = {}, {}
 for qid in sorted(k for k in quests if isinstance(k, int)):
@@ -192,6 +195,8 @@ for qid in sorted(k for k in quests if isinstance(k, int)):
         v = ordered(q.get(col))
         if v: f[key] = join(v)
     zone = q.get(17)
+    if isinstance(zone, int) and (zone in PVP_AREAS or (zone > 0 and ui_map(zone) == 2524)) or name.startswith('Field of Honor'):
+        f['pv'] = 1
     if isinstance(zone, int) and zone > 0:
         zm = ui_map(zone)
         if zone in dungeon_areas:

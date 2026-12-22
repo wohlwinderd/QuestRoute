@@ -127,6 +127,8 @@ function Discover.Candidates(player, inLog, opts)
 			local h = ns.Forever.HandoffLevel(qid)
 			if h and h >= level + 5 then return end
 		end
+		-- PvP quests (battlemasters and PvP givers in the cities) are never suggested.
+		if DB and DB.IsPvP and DB.IsPvP(qid) then return end
 		-- Dungeon/raid pick-ups stay off the list unless the player turned that toggle on.
 		if ns.XP and ns.XP.IsInstanceQuest and ns.XP.IsInstanceQuest(qid) and not (QuestRouteDB and QuestRouteDB.showDungeon) then
 			return
