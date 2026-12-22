@@ -340,8 +340,15 @@ local TITLE_CLASS = {
 	["tome of divinity"] = 2, ["tome of valor"] = 2, ["tome of nobility"] = 2,
 	["a warrior's training"] = 1, ["veteran uzzek"] = 1,
 }
+local maskCache = {} -- the same titles are asked about on every pick-up search
+local maskOf
 local function maskFromText(s)
 	if type(s) ~= "string" or s == "" then return 0 end
+	local m = maskCache[s]
+	if not m then m = maskOf(s); maskCache[s] = m end
+	return m
+end
+function maskOf(s)
 	local t = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
 	if TITLE_CLASS[t] then return TITLE_CLASS[t] end
 	if CLASS_BITS[t] then return CLASS_BITS[t] end

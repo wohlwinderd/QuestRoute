@@ -1374,6 +1374,8 @@ local function xpLine(s)
 	if s.parked == "gather" then parts[#parts + 1] = "|cffaaaaaagather separately|r" end
 	if s.parked == "logfull" then parts[#parts + 1] = "|cffaaaaaaquest log full|r" end
 	if s.parked == "hostile" then parts[#parts + 1] = "|cffff6666in an enemy city|r" end
+	if s.parked == "far" then parts[#parts + 1] = "|cffaaaaaalong trip, little XP|r" end
+	if s.trip then parts[#parts + 1] = "|c" .. PAL.HEX.place .. "next zone|r" end
 	if s.parked == "noxp" then parts[#parts + 1] = "|cffaaaaaano XP (event / repeatable)|r" end
 	if #parts == 0 then return nil end
 	return table.concat(parts, "  ")

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Next zone.** When a zone has nothing left to do, the guide no longer stops at "No quests in this zone". It leads with the zone that pays the most XP for the travel and work (ready turn-ins, open objectives and pick-ups), marked *next zone*, and holds that plan until you arrive or your quests change. `/qroute trips off` turns it off.
+- **Long trips for little XP go last.** A pick-up whose objective and turn-in are a long way off for little XP (for example the travelling book quests) is parked at the bottom as *long trip, little XP*, never hidden. Class quests are not affected. `/qroute far off` turns it off.
+- **Batch order: what is next to you is done on the spot.** A turn-in or pick-up within 150 yards of you no longer waits for its phase. Everything farther away keeps the order: objectives, then turn-ins, then pick-ups.
+- In the simulator these three together cut the time to level 60 by about 29% (117.8 to 83.8 hours, all 10 races faster). Simulated hours are for comparing versions; they are not real play times.
 - **New window style: Modern.** A flat dark guide window with more spacing, one accent colour and the current step on a card. The options page, the minimap and quest menus, and the Nearby, Skipped and tutorial windows change with it. Pick it under Options > General > Window style, or type `/qroute theme modern`. Your current style is kept until you change it. Needs a full game restart after updating, because a file was added.
 - **Window style buttons** for all seven styles on the General options page.
 - **Fixed the opacity and font size sliders**, which had no visible track or handle.

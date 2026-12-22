@@ -11,11 +11,16 @@ local flags, sets = {}, {}
 for i = #args, 1, -1 do
 	local a = args[i]
 	local k, v = a:match("^%-%-set=([%w_%.]+)=(.+)$")
-	if k then sets[#sets + 1] = { k, tonumber(v) or (v == "true" and true) or (v == "false" and false) or v }; table.remove(args, i)
+	if k then
+		local val = tonumber(v) or v
+		if v == "true" then val = true elseif v == "false" then val = false end
+		sets[#sets + 1] = { k, val }; table.remove(args, i)
+	elseif a:match("^%-%-seed=") then flags.seed = tonumber(a:match("=(.+)$")); table.remove(args, i)
 	elseif a:match("^%-%-needscale=") then flags.needscale = tonumber(a:match("=(.+)$")); table.remove(args, i)
 	elseif a:match("^%-%-") then flags[a:sub(3)] = true; table.remove(args, i) end
 end
 W_ROOT = W_ROOT or "."
+collectgarbage("setpause", 300) -- fewer collections: faster, same results
 local W, ns = dofile(W_ROOT .. "/tools/sim/load.lua")
 
 -- --terrain: walks follow the ground (tools/sim/terrain/*.bin from bake_terrain.py).
@@ -81,10 +86,19 @@ function Sim.Reset(race, class)
 	W.Fire("PLAYER_LOGIN")
 	W.Fire("PLAYER_ENTERING_WORLD", true, false)
 	W.timers = {}
+	-- Windows, map pins and the arrow only show the route: leave them out unless --ui is given.
+	if not flags.ui then
+		local function none() end
+		ns.UI.Refresh, ns.Pins.Refresh, ns.Item.Update, ns.Arrow.OnRouteUpdated, ns.Nearby.Refresh = none, none, none, none, none
+		if ns.Tips then ns.Tips.Rebuild = none end
+	end
 	-- --set=KEY=VALUE: a Legs tunable (Legs.T) or, as db.KEY, a QuestRouteDB setting
 	for _, kv in ipairs(sets) do
 		local k, v = kv[1], kv[2]
-		if k:match("^db%.") then QuestRouteDB[k:sub(4)] = v
+		if k == "batchnear" then ns.Route.BATCH_NEAR = v
+		elseif k:match("^far%.") then ns.Route.FAR[k:sub(5)] = v; ns.Route.ResetFar()
+		elseif k:match("^trip%.") and ns.Trips then ns.Trips.T[k:sub(6)] = v
+		elseif k:match("^db%.") then QuestRouteDB[k:sub(4)] = v
 		elseif ns.Legs.T[k] ~= nil then ns.Legs.T[k] = v
 		else error("unknown --set key " .. k) end
 	end
@@ -117,6 +131,13 @@ local function mobXP(level) return level * 5 + 45 end
 ---------------------------------------------------------------------------
 local NEED = { monster = 8, item = 6, object = 4, event = 1 }
 
+-- --seed=N: every quest's objective counts vary by up to 20%, the same way for the same N.
+-- Runs of one route differ by a few hours by luck alone; compare changes over several seeds.
+local function vary(qid)
+	if not flags.seed or flags.seed == 0 then return 1 end
+	return 0.8 + 0.4 * (((qid * 7919 + flags.seed * 104729) * 31 % 10007) / 10007)
+end
+
 local function objectivesFor(qid)
 	local q = ns.Forever.Quest(qid) or {}
 	local names = ns.QDBName or {}
@@ -133,7 +154,7 @@ local function objectivesFor(qid)
 	if q.te and #q.te > 0 then out[#out + 1] = { kind = "event", name = "Explore the area" } end
 	for _, o in ipairs(out) do
 		o.need, o.have, o.type = NEED[o.kind], 0, o.kind
-		if flags.needscale and o.kind ~= "event" then o.need = math.max(1, math.floor(o.need * flags.needscale + 0.5)) end
+		if o.kind ~= "event" then o.need = math.max(1, math.floor(o.need * (flags.needscale or 1) * vary(qid) + 0.5)) end
 		if o.kind == "monster" then o.text = o.name .. " slain: 0/" .. o.need
 		elseif o.kind == "event" then o.text = o.name
 		else o.text = o.name .. ": 0/" .. o.need end
@@ -474,7 +495,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			-- parked steps are still steps the guide shows; use one before giving up
 			for _, st in ipairs(route) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" and st.parked ~= "far" then s = st; break end
 			end
 		end
 		if not s then
@@ -486,7 +507,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			QuestRouteDB.zoneFilter = zf
 			for _, st in ipairs(ns.state and ns.state.route or {}) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" and st.parked ~= "far" then s = st; break end
 			end
 			if not s and #W.order >= LOG_MAX and Sim.AbandonOne(ns.state and ns.state.route or {}) then
 				abandoned = true
@@ -507,7 +528,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 				ns.Recompute()
 				for _, st in ipairs(ns.state and ns.state.route or {}) do
 					if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-						and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
+						and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" and st.parked ~= "far" then s = st; break end
 				end
 				if not s then
 					-- the pick-up itself, if the guide still shows nothing
@@ -533,7 +554,8 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			if Sim.stats.repeats > 40 then Sim.event("too many loops, stopping"); break end
 		else
 			Sim.stats.steps = Sim.stats.steps + 1
-			if flags.trace then Sim.event("NOW " .. stepLabel(s)) end
+			if s.trip and s.mapID ~= W.pos.mapID then Sim.stats.trips = (Sim.stats.trips or 0) + 1 end
+			if flags.trace then Sim.event((s.trip and "TRIP " or "NOW ") .. stepLabel(s)) end
 			W.time = W.time + Sim.MoveTo(s.mapID, s.x, s.y)
 			local done
 			if s.stepType == "ACCEPT" then

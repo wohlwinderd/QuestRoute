@@ -67,6 +67,37 @@ line names ("zone hop"). With a full log and nothing doable it abandons and skip
   hearth (or flat continent hops with `--noflights`), and hours spent on them.
 - **Hearths/binds**: hearthstone uses, and times the guide's set-hearth tip was followed.
 
+## Comparing two versions (`compare.py`) and finding waste (`waste.lua`)
+
+```bash
+python3 tools/sim/compare.py old "--set=db.trips=false --set=db.parkFar=false --set=batchnear=0" new "" --seeds 1,2
+luajit tools/sim/waste.lua Orc WARRIOR 60 150 --seed=1
+```
+
+`compare.py` runs each variant for every race and seed, one process per core (luajit when
+installed), and gives the paired difference with its standard error; a change under about
+twice that is noise. `--seed=N` varies every quest's objective counts by up to 20%.
+`waste.lua` charges every hour to a quest and lists the worst paid quests and longest trips.
+Windows and map pins are left out of a run unless `--ui` is given; the route is the same.
+
+December 2026, next zone (`Trips.lua`), long trips last (`Route.FarTrip`) and near steps in
+batch order (`Route.BATCH_NEAR`), all off against all on:
+
+| Runs | Before | After | Change |
+|---|---|---|---|
+| 10 races | 117.8 h | 83.8 h | -28.8% (+-1.4) |
+| Objective counts x0.6, 6 races | 123.9 h | 110.6 h | -10.7% (+-1.0) |
+| Objective counts x1.5, 6 races | 114.0 h | 82.1 h | -28.0% (+-2.0) |
+| `--terrain`, 6 races | 124.3 h | 89.1 h | -28.3% (+-2.1) |
+| `--noflights`, 6 races | 135.3 h | 91.5 h | -32.4% (+-1.4) |
+
+"Before", an empty zone sends the simulated player to the first quest elsewhere in the log,
+then to the suggested zone. That stands in for a choice the old guide left to you, so part of
+the gain depends on how well you would have chosen yourself. Next zone alone gave about 5-7%, long trips
+last about 15% more, near steps about 6% more. Tried and dropped: leaving a zone early for a
+better one (no gain). `--set=db.batch=false` is still about 2% faster than batch order.
+The thresholds 0.15 to 0.3 for long trips gave nearly the same result.
+
 ## Limits
 
 Absolute hours are not realistic: the simulator has no deaths, vendor trips or

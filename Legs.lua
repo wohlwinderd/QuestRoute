@@ -148,7 +148,7 @@ local function selectedID()
 end
 
 local SETTINGS = { "classFirst", "hubFirst", "difficulty", "routeBand", "showDungeon", "showRed", "zoneFilter",
-	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue", "parkNoXP" }
+	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue", "parkNoXP", "parkFar" }
 local function settingsSig()
 	local D = QuestRouteDB or {}
 	local parts = {}

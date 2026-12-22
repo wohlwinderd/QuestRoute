@@ -43,6 +43,8 @@ local DEFAULTS = {
 	batch = true,
 	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
 	parkNoXP = true,
+	-- Unreleased: lead with the best trip when the zone is done; far pick-ups for little XP last
+	trips = true, parkFar = true,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -403,6 +405,17 @@ function ns.Recompute()
 				total = t3 or total
 			end
 		end
+		-- nothing left to do in this zone: lead with the best trip to another one
+		local trip
+		if ns.Trips and QuestRouteDB.zoneFilter ~= false then
+			route, trip = ns.Trips.Lead(player, route, preZoneStops, inLog)
+			if trip then
+				ns.XP.Annotate(route)
+				local _, t4 = ns.Route.Annotate(player, route)
+				total = t4 or total
+			end
+		end
+		pipe.trip = trip and trip.id or nil
 		local secs, xp = 0, 0
 		for _, s in ipairs(route) do
 			secs = secs + (s.secs or 0)
@@ -440,11 +453,12 @@ end
 -- leg's "pick up everything at the hub". Same rules as the route's own pick-ups
 -- (Discover: class, race, level colour, prerequisites, skips, dungeon toggle).
 -- Called lazily by Legs, only when a leg is planned or re-planned.
-function ns.ZoneOfferStops(player, inLog)
+-- mapID: another zone (default: the one you are in).
+function ns.ZoneOfferStops(player, inLog, mapID)
 	local out = {}
 	if not (player and ns.Discover and ns.Discover.AvailableInZone) then return out end
 	if not (QuestRouteDB and QuestRouteDB.acceptSteps) then return out end
-	local ok, list = pcall(ns.Discover.AvailableInZone, player, inLog)
+	local ok, list = pcall(ns.Discover.AvailableInZone, player, inLog, mapID)
 	if not ok or type(list) ~= "table" then return out end
 	for _, c in ipairs(list) do
 		if c.point then
@@ -462,6 +476,7 @@ end
 -- Everything QuestRoute remembers only for the current session.
 function ns.ResetSession()
 	if ns.Legs and ns.Legs.Reset then ns.Legs.Reset() end
+	if ns.Trips then ns.Trips.Reset() end
 	if ns.Select and ns.Select.Clear then pcall(ns.Select.Clear, "session") end
 	if Data.ResetCaches then Data.ResetCaches() end
 	if Data.ResetObjectiveCache then Data.ResetObjectiveCache() end
@@ -1219,6 +1234,18 @@ local function bindSlash()
 	C.Bind("noxp", function(rest)
 		if rest ~= "status" then D().parkNoXP = onoff(rest, D().parkNoXP ~= false) end
 		say("no-XP pick-ups (holiday, reputation and repeatable quests) at the bottom", D().parkNoXP ~= false)
+		if ns.Legs then ns.Legs.Reset() end
+		ns.RequestUpdate(0, true)
+	end)
+	C.Bind("trips", function(rest)
+		if rest ~= "status" then D().trips = onoff(rest, D().trips ~= false) end
+		say("next zone when this one is done", D().trips ~= false)
+		if ns.Trips then ns.Trips.Reset() end
+		ns.RequestUpdate(0, true)
+	end)
+	C.Bind("far", function(rest)
+		if rest ~= "status" then D().parkFar = onoff(rest, D().parkFar ~= false) end
+		say("long trips for little XP at the bottom", D().parkFar ~= false)
 		if ns.Legs then ns.Legs.Reset() end
 		ns.RequestUpdate(0, true)
 	end)

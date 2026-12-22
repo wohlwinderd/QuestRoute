@@ -32,6 +32,7 @@ Learn.lua
 Route.lua
 Legs.lua
 Resync.lua
+Trips.lua
 Pathing.lua
 Travel.lua
 XP.lua

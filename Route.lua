@@ -708,9 +708,13 @@ end
 -- then pick up the next quests, then repeat. This is the last word on order (it runs
 -- after Legs, Settle and Resync), so nothing re-slots a turn-in the moment its quest
 -- finishes. Inside each phase the planner's own nearest-first order is kept.
---   0 the quest you picked   1 objectives   2 turn-ins   3 pick-ups   4 parked
+--   0 the quest you picked, then turn-ins / pick-ups within BATCH_NEAR yards of you   1 objectives   2 turn-ins   3 pick-ups   4 parked
 -- Steps in your own zone come before steps in other zones, phase by phase.
 ---------------------------------------------------------------------------
+-- Unreleased: a turn-in or pick-up this close to you is done on the spot instead of waiting
+-- for its phase (walking away from a quest giver and coming back later costs about 6% of the
+-- time to 60 in tools/sim).
+Route.BATCH_NEAR = 150
 function Route.Batch(player, order)
 	if type(order) ~= "table" or #order < 2 then return order, false end
 	local zone = player and player.zoneID
@@ -719,6 +723,8 @@ function Route.Batch(player, order)
 		local ph
 		if s.selectFirst then ph = 0
 		elseif s.parked then ph = 4
+		elseif Route.BATCH_NEAR > 0 and s.stepType ~= "DO" and player and located(s) and (player.wx or player.x)
+			and dist(player, s) <= Route.BATCH_NEAR then ph = 0.5
 		elseif s.stepType == "TURNIN" then ph = 2
 		elseif s.stepType == "ACCEPT" then ph = 3
 		else ph = 1 end
@@ -810,6 +816,69 @@ function Route.NoXP(qid)
 	return not isPrereq(qid)
 end
 
+-- Unreleased: a pick-up whose objective and turn-in are a long way off for little XP (for
+-- example the 78xxx book quests: giver in Undercity, book in Darkshore, turn-in back in
+-- Undercity). Travel: giver > nearest objective > nearest turn-in, straight lines, a leg to
+-- another continent or over FAR.CAP counts as FAR.CAP seconds. Parked when travel is over
+-- FAR.MIN seconds and the XP is under FAR.RATE levels per hour of travel and work.
+local FAR = { RATE = 0.25, MIN = 300, CAP = 900, CHAIN = 1 }
+Route.FAR = FAR
+-- Class quests always count as worth it; with FAR.CHAIN = 0 so do quests that unlock others.
+local function farExempt(s)
+	local rec = ns.Forever and ns.Forever.Quest(s.questID)
+	if rec and (tonumber(rec.c) or 0) ~= 0 then return true end
+	return FAR.CHAIN == 0 and isPrereq(s.questID)
+end
+local farCache = {}
+function Route.ResetFar() farCache = {} end
+local function legYards(from, list)
+	local best, bp
+	for _, p in ipairs(list) do
+		local d = dist(from, p)
+		if not best or d < best then best, bp = d, p end
+	end
+	return best, bp
+end
+-- Yards of the two legs (giver > objective, > turn-in); false when the data has no turn-in.
+local function questLegs(s)
+	local c = farCache[s.questID]
+	if c ~= nil then return c end
+	c = false
+	local F, D = ns.Forever, ns.Data
+	if F and F.Quest(s.questID) then
+		local function deco(list)
+			local out = {}
+			for i, p in ipairs(list) do out[i] = D.Decorate({ mapID = p.mapID, x = p.x, y = p.y }) end
+			return out
+		end
+		local ends = deco(F.FinisherPoints(s.questID))
+		if #ends > 0 then
+			local at, a = s, 0
+			local obj = F.ObjectivePoints(s.questID)
+			if #obj > 0 then
+				local d, p = legYards(s, deco(obj))
+				a, at = d, p
+			end
+			c = { a, (legYards(at, ends)) }
+		end
+	end
+	farCache[s.questID] = c
+	return c
+end
+function Route.FarTrip(s)
+	if FAR.RATE <= 0 or (QuestRouteDB and QuestRouteDB.parkFar == false) or farExempt(s) then return false end
+	local legs = questLegs(s)
+	if not legs then return false end
+	local speed = (ns.Travel and ns.Travel.WalkSpeed and ns.Travel.WalkSpeed()) or 7
+	local secs = math.min(legs[1] / speed, FAR.CAP) + math.min(legs[2] / speed, FAR.CAP)
+	if secs < FAR.MIN then return false end
+	local xp = ns.XP and ns.XP.ForStop(s)
+	local max = UnitXPMax and ns.num(ns.safe(UnitXPMax, "player"))
+	if not (max and max > 0) then return false end
+	-- no XP figure anywhere: a long trip for an unknown reward does not lead either
+	return (xp or 0) / max / ((secs + 120) / 3600) < FAR.RATE
+end
+
 function Route.ParkReason(s, level)
 	if not s or not s.questID then return nil end
 	local F = ns.Forever
@@ -817,6 +886,7 @@ function Route.ParkReason(s, level)
 	-- a step that is only possible inside the other faction's capital
 	if s.mapID and F and F.InEnemyCapital and F.InEnemyCapital(s.mapID) then return "hostile" end
 	if s.stepType == "ACCEPT" and not (QuestRouteDB and QuestRouteDB.parkNoXP == false) and Route.NoXP(s.questID) then return "noxp" end
+	if s.stepType == "ACCEPT" and Route.FarTrip(s) then return "far" end
 	if s.stepType ~= "TURNIN" and stepColour(s, level) == "red" then return "red" end
 	if s.stepType == "DO" and F and F.UnsourcedItems and F.UnsourcedItems(s.questID) then return "gather" end
 	if isClassStep(s) then

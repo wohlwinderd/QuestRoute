@@ -434,6 +434,8 @@ See **About the quest database** below for where the data comes from and the lic
 - **Tooltips and nameplates.** Mobs and items you still need show `Needed for: Vile Familiars 4/8`
   (skipped when the game's tooltip already lists the objective), and their nameplates get a small
   quest icon. Both stay silent in instances or wherever the game hides unit identity.
+- **Next zone.** With nothing left to do in a zone, the guide leads with the zone that pays the most XP for the travel and work. `/qroute trips on|off`.
+- **Long trips last.** Pick-ups that send you far away for little XP go to the bottom, marked *long trip, little XP*. `/qroute far on|off`.
 - **Modern style.** `/qroute theme modern`, or Options > General > Window style: a flat dark window with more spacing, one accent colour and the current step on a card. The options page, menus and small windows change with it. `native` stays the default.
 - **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|modern|class|blue|dark|horde|parchment`, `/qroute skin auto|blizzard|elvui|tukui`.
 
