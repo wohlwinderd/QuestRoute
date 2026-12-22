@@ -98,6 +98,27 @@ last about 15% more, near steps about 6% more. Tried and dropped: leaving a zone
 better one (no gain). Batch order (`--set=db.batch=true`) is off by default: it is about 2% slower.
 The thresholds 0.15 to 0.3 for long trips gave nearly the same result.
 
+## One zone, quests already in the log (`zones.lua`)
+
+```bash
+luajit tools/sim/zones.lua --quests=12 --seed=1
+luajit tools/sim/zones.lua --zone=1444 --trace
+```
+
+This is how the guide is used by default: no pick-up steps. The character starts at a quest
+giver with N quests of the zone in the log, follows the NOW step and takes follow-ups from the
+NPCs it turns in at. Yards walked with the older order against `Loop.lua`, 66 zone and faction
+pairs (straight lines, level held, the full search done at once):
+
+| Quests | Seed | Older | Loop | Change | Shorter in |
+|---|---|---|---|---|---|
+| 8 | 3 | 728,917 | 647,873 | -11.1% | 55 of 66 |
+| 12 | 1 | 783,736 | 666,285 | -15.0% | 59 of 66 |
+| 15 | 4 | 800,819 | 689,868 | -13.9% | 57 of 66 |
+| 18 | 2 | 837,812 | 703,612 | -16.0% | 59 of 66 |
+
+`sim.lua` (level 1 to 60) needs a source of quests, so it turns the pick-up steps and next zone on.
+
 ## Limits
 
 Absolute hours are not realistic: the simulator has no deaths, vendor trips or

@@ -850,6 +850,13 @@ function Data.ChooseLocation(q, found, player)
 			if learned then addCands(cands, ns.Learn.Points(qid, "o", i), "learned", countW, zoneLock) end
 		end
 	end
+	-- Unreleased: the route is this zone's, so a spot in this zone wins over a nearer one
+	-- just across the border.
+	if ns.Loop and ns.Loop.Enabled() and player and player.zoneID then
+		local here = {}
+		for _, c in ipairs(cands) do if Data.SameZone(c.p.zoneID, player.zoneID) then here[#here + 1] = c end end
+		if #here > 0 then cands = here end
+	end
 	local p, src, areas = Data.PickCluster(cands, player)
 	if p then return p, src, areas, nil, candPoints(cands) end
 	if blizzP then return blizzP, "game", 1, blizz and blizz.waypoint end

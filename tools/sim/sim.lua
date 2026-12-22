@@ -92,6 +92,8 @@ function Sim.Reset(race, class)
 		ns.UI.Refresh, ns.Pins.Refresh, ns.Item.Update, ns.Arrow.OnRouteUpdated, ns.Nearby.Refresh = none, none, none, none, none
 		if ns.Tips then ns.Tips.Rebuild = none end
 	end
+	-- The 1-60 run needs a source of quests, so it turns the guide's pick-up steps on.
+	QuestRouteDB.acceptSteps, QuestRouteDB.trips = true, true
 	-- --set=KEY=VALUE: a Legs tunable (Legs.T) or, as db.KEY, a QuestRouteDB setting
 	for _, kv in ipairs(sets) do
 		local k, v = kv[1], kv[2]

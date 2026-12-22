@@ -5,7 +5,7 @@ local Data, Route, UI, Arrow, Steps = ns.Data, ns.Route, ns.UI, ns.Arrow, ns.Ste
 
 local DEFAULTS = {
 	shown = true, collapsed = false, locked = false, scale = 1, maxRows = 10, historyLines = 2,
-	track = false, acceptSteps = true, itemButton = true,
+	track = false, itemButton = true,
 	mapPins = true, mapLines = true, minimapLines = true, minimapPins = true, numPins = 7,
 	autoAccept = false, autoTurnIn = false, bypassKey = "SHIFT",
 	debug = false,
@@ -45,7 +45,10 @@ local DEFAULTS = {
 	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
 	parkNoXP = true,
 	-- Unreleased: lead with the best trip when the zone is done; far pick-ups for little XP last
-	trips = true, parkFar = true,
+	parkFar = true,
+	-- Unreleased: the route is the quests in your log in this zone (Loop.lua). No pick-ups, no
+	-- next zone, unless turned on.
+	acceptSteps = false, trips = false,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -344,7 +347,9 @@ function ns.Recompute()
 			}
 			if type(legOpts.hearth) ~= "table" then legOpts.hearth = nil end
 		end
+		local useLoop = ns.Loop and ns.Loop.Enabled()
 		local function plan(list, prevOrder)
+			if useLoop then return ns.Loop.Build(player, list) end
 			if useLegs then return ns.Legs.Build(player, list, prevOrder, legOpts) end
 			return Route.Build(player, list, prevOrder)
 		end
@@ -365,7 +370,7 @@ function ns.Recompute()
 		end
 		pipe.lowHidden = lowHidden
 		-- 1.15.2: park red / unsourced-item / above-level class steps, ready turn-ins first.
-		if ns.Route and ns.Route.Settle then
+		if not useLoop and ns.Route and ns.Route.Settle then
 			local total0 = total
 			route = ns.Route.Settle(player, route)
 			local _, t2 = ns.Route.Annotate(player, route)
@@ -375,7 +380,8 @@ function ns.Recompute()
 			end
 		end
 		-- 1.17.0: detour catch-up parking, mid-zone resync, and anti-thrash hysteresis.
-		if ns.Resync then
+		if useLoop then pendingMidZoneSnap = false
+		elseif ns.Resync then
 			local r1, nCatch = ns.Resync.CatchUpPark(player, route)
 			if nCatch and nCatch > 0 then route = r1 end
 			if ns.Resync.ZoneStay then
@@ -398,7 +404,7 @@ function ns.Recompute()
 			end
 		end
 		-- 1.18.0: objectives, then turn-ins, then pick-ups, then repeat (last word on order)
-		if QuestRouteDB.batch ~= false and ns.Route and ns.Route.Batch then
+		if not useLoop and QuestRouteDB.batch ~= false and ns.Route and ns.Route.Batch then
 			local rb, changed = ns.Route.Batch(player, route)
 			if changed then
 				route = rb
@@ -408,7 +414,7 @@ function ns.Recompute()
 		end
 		-- nothing left to do in this zone: lead with the best trip to another one
 		local trip
-		if ns.Trips and QuestRouteDB.zoneFilter ~= false then
+		if ns.Trips and QuestRouteDB.trips and QuestRouteDB.zoneFilter ~= false then
 			route, trip = ns.Trips.Lead(player, route, preZoneStops, inLog)
 			if trip then
 				ns.XP.Annotate(route)
@@ -474,10 +480,16 @@ function ns.ZoneOfferStops(player, inLog, mapID)
 	return out
 end
 
--- Everything QuestRoute remembers only for the current session.
-function ns.ResetSession()
+-- Forget the planned order (settings changed, or a new character).
+function ns.ResetPlans()
 	if ns.Legs and ns.Legs.Reset then ns.Legs.Reset() end
 	if ns.Trips then ns.Trips.Reset() end
+	if ns.Loop then ns.Loop.Reset() end
+end
+
+-- Everything QuestRoute remembers only for the current session.
+function ns.ResetSession()
+	ns.ResetPlans()
 	if ns.Select and ns.Select.Clear then pcall(ns.Select.Clear, "session") end
 	if Data.ResetCaches then Data.ResetCaches() end
 	if Data.ResetObjectiveCache then Data.ResetObjectiveCache() end
@@ -605,6 +617,10 @@ local function applyDefaults()
 		QuestRouteDB.objList, QuestRouteDB.hideBlizzTracker = qr, qr
 	end
 	-- 1.18.0 saved batch = true for everyone: turn it off once, then keep the player's choice.
+	-- Earlier versions saved pick-up steps as on: off once, then the player's choice is kept.
+	if not QuestRouteDB.logOnlyOnce then
+		QuestRouteDB.acceptSteps, QuestRouteDB.trips, QuestRouteDB.logOnlyOnce = false, false, true
+	end
 	if not QuestRouteDB.batchOffOnce then QuestRouteDB.batch, QuestRouteDB.batchOffOnce = false, true end
 	for k, v in pairs(DEFAULTS) do if QuestRouteDB[k] == nil then QuestRouteDB[k] = v end end
 	-- 1.5: the old default theme was "blue". First time we see a 1.4 saved var, switch it
@@ -1012,7 +1028,7 @@ local function bindSlash()
 			D().minimapPins = onoff(rest, D().minimapPins); say("minimap pins", D().minimapPins)
 		end
 	end)
-	C.Bind("accept", function(rest) D().acceptSteps = onoff(rest, D().acceptSteps); say("Accept steps", D().acceptSteps); ns.RequestUpdate(0, true) end)
+	C.Bind("accept", function(rest) if rest ~= "status" then D().acceptSteps = onoff(rest, D().acceptSteps) end say("quests to pick up in the route", D().acceptSteps); ns.ResetPlans(); ns.RequestUpdate(0, true) end)
 	C.Bind("item", function(rest)
 		if rest == "reset" then ns.Item.ResetPosition(); print_("item button position reset.")
 		else D().itemButton = onoff(rest, D().itemButton); say("quest item button", D().itemButton); ns.Item.Update() end
@@ -1241,8 +1257,8 @@ local function bindSlash()
 		ns.RequestUpdate(0, true)
 	end)
 	C.Bind("trips", function(rest)
-		if rest ~= "status" then D().trips = onoff(rest, D().trips ~= false) end
-		say("next zone when this one is done", D().trips ~= false)
+		if rest ~= "status" then D().trips = onoff(rest, D().trips == true) end
+		say("next zone when this one is done", D().trips == true)
 		if ns.Trips then ns.Trips.Reset() end
 		ns.RequestUpdate(0, true)
 	end)

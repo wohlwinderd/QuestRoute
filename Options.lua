@@ -51,7 +51,7 @@ local SECTIONS = {
 		title = "Quests & Routing",
 		blurb = "What the guide suggests, and in what order. Includes the difficulty setting and suggested zone.",
 		checks = {
-			{ "acceptSteps", "Accept steps for nearby quests", "Uses the game's quest-offer map data for your zone." },
+			{ "acceptSteps", "Send me to quests to pick up", "Off: the route is only the quests in your log for this zone, in the shortest loop. On: the older route with pick-up steps, class quests first and batch order. /qroute accept", function() ns.ResetPlans() ns.RequestUpdate(0, true) end },
 			{ "discover", "Find quests to pick up nearby", "Game offers and learned givers. /qroute nearby" },
 			{ "track", "Track the current step", "Also super-tracks the quest with the built-in on-screen marker." },
 			{ "zoneFilter", "Only show quests in this zone", "Uses the zone-level map, so caves and subzones count as the parent zone. /qroute zone" },

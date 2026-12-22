@@ -259,6 +259,61 @@ function F.ObjectivePoints(qid, objIndex)
 	return F.Friendly(out)
 end
 
+-- Open objectives with their own points: { { index, text, points }, ... }. The bundled lists
+-- are not split by objective, so each mob / item is matched to an objective by its name in the
+-- objective text ("Woodpaw Alpha slain: 0/5"). What matches nothing (objects, other
+-- languages) is shared by the open objectives that match nothing.
+function F.OpenObjectives(qid, objectives)
+	local q = F.Quest(qid)
+	if not q or type(objectives) ~= "table" or #objectives == 0 then return {} end
+	local out = {}
+	if q.ob then
+		for i, o in ipairs(objectives) do
+			if not o.finished then out[#out + 1] = { index = i, text = o.text, points = F.Friendly(pointsFromSpec(q.ob[i])) } end
+		end
+		return out
+	end
+	local own, rest = {}, {}
+	local function sort(ids, name, points)
+		for _, id in ipairs(ids or {}) do
+			local n, at, len = name and name(id), nil, 0
+			n = type(n) == "string" and n:lower() or nil
+			if n and n ~= "" then
+				-- the longest objective name wins nothing here: the first text holding the name,
+				-- preferring one that starts with it ("Woodpaw Alpha" is not "Woodpaw")
+				for i, o in ipairs(objectives) do
+					local t = type(o.text) == "string" and o.text:lower() or ""
+					local a, b = t:find(n, 1, true)
+					if a then
+						local score = (a == 1 and 2 or 1) + ((t:sub(b + 1, b + 1):find("^[:%s]?$")) and 1 or 0)
+							+ (t:sub(b + 1):find("^%s*:") and 2 or 0) + (t:sub(b + 1):find("^ slain") and 2 or 0)
+						if score > len then at, len = i, score end
+					end
+				end
+			end
+			local list = at and (own[at] or {}) or rest
+			if at then own[at] = list end
+			for _, p in ipairs(points(id)) do list[#list + 1] = p end
+		end
+	end
+	sort(q.on, F.NpcName, F.NPCSpawns)
+	sort(q.oi, F.ItemName, F.ItemDropPoints)
+	sort(q.oo, nil, F.ObjectSpawns)
+	if q.te then for _, p in ipairs(pts(q.te)) do rest[#rest + 1] = p end end
+	local shared
+	for i, o in ipairs(objectives) do
+		if not o.finished then
+			if own[i] then
+				out[#out + 1] = { index = i, text = o.text, points = F.Friendly(own[i]) }
+			elseif not shared then
+				shared = true
+				out[#out + 1] = { index = i, text = o.text, points = F.Friendly(rest) }
+			end
+		end
+	end
+	return out
+end
+
 -- Spawn / node / drop points for objectives that are not finished yet.
 -- When q.ob is present, completed objectives are skipped. Without it, the
 -- bundled lists are not split by objective, so every known point is returned.
@@ -279,6 +334,15 @@ function F.IncompleteObjectivePoints(qid, objectives)
 			end
 			return F.Friendly(out)
 		end
+	end
+	-- drop what belongs to finished objectives, when the names tell them apart
+	if type(objectives) == "table" and #objectives > 1 then
+		local out = {}
+		for _, o in ipairs(F.OpenObjectives(qid, objectives)) do
+			if #o.points == 0 then return F.ObjectivePoints(qid) end
+			for _, p in ipairs(o.points) do out[#out + 1] = p end
+		end
+		if #out > 0 then return out end
 	end
 	return F.ObjectivePoints(qid)
 end

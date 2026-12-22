@@ -495,7 +495,7 @@ end
 -- Can this character pick the quest up? offeredByGame: the client itself shows the quest as
 -- available, which settles skill, reputation and "not offered". Used for suggested, Nearby, zone pins and
 -- route accept steps, including pickups stored in the account-wide learned cache.
-function DB.CanTake(qid, level, offeredByGame)
+function DB.CanTake(qid, level, offeredByGame, ignorePrereqs)
 	qid = num(qid)
 	if not qid or qid <= 0 then return false end
 	if completed(qid) or inLog(qid) then return false end
@@ -519,7 +519,7 @@ function DB.CanTake(qid, level, offeredByGame)
 			return false
 		end
 	end
-	if (quests[qid] or (ns.Forever and ns.Forever.Quest and ns.Forever.Quest(qid))) and not DB.PrereqsMet(qid) then
+	if not ignorePrereqs and (quests[qid] or (ns.Forever and ns.Forever.Quest and ns.Forever.Quest(qid))) and not DB.PrereqsMet(qid) then
 		return false
 	end
 	return true
