@@ -1802,7 +1802,39 @@ function Route.Plan(player, stops, opts)
 				seq[#seq + 1] = a
 			end
 		end
-		for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
+		-- a hub keeps its place too: after the areas that came before its turn-ins last time
+		-- (placing it by cost again would flip the next step back and forth as you walk)
+		for _, h in ipairs(fedHubs) do
+			local r = huge
+			for _, t in ipairs(h.turnins) do local k = rank[stopKey(t)]; if k and k < r then r = k end end
+			if r == huge then
+				insertHub(cur, seq, h)
+			else
+				local at = 1
+				for i, n in ipairs(seq) do
+					if (n.isArea and n._rank < r) or (h.feeders and h.feeders[n]) then at = i + 1 end
+				end
+				table.insert(seq, at, h)
+			end
+		end
+		-- objective spots move as you walk (each quest's nearest spot is picked again): when an
+		-- area further down the list is now right next to you and cheaper to do first, do it
+		-- first (only next to you: changing the target halfway across the zone is worse)
+		if hasPos and #seq >= 2 and dist(cur, seq[1]) > LOOP.AREA_YD then
+			local base = tourCost(cur, seq)
+			local bestSeq, bestC = nil, base - LOOP.ON_WAY_YD
+			for i = 2, #seq do
+				if seq[i].isArea and dist(cur, seq[i]) <= LOOP.AREA_YD then
+					local cand = { seq[i] }
+					for k, x in ipairs(seq) do if k ~= i then cand[#cand + 1] = x end end
+					if tourValid(cand) then
+						local c = tourCost(cur, cand)
+						if c < bestC then bestSeq, bestC = cand, c end
+					end
+				end
+			end
+			if bestSeq then seq = bestSeq end
+		end
 	end
 	for _, h in ipairs(nearestPath(seq[#seq] or cur, lateHubs)) do seq[#seq + 1] = h end
 
