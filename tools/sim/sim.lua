@@ -17,6 +17,32 @@ for i = #args, 1, -1 do
 end
 W_ROOT = W_ROOT or "."
 local W, ns = dofile(W_ROOT .. "/tools/sim/load.lua")
+
+-- --terrain: walks follow the ground (tools/sim/terrain/*.bin from bake_terrain.py).
+-- --spf: QuestRoute also sees those walks, as it does with Shortest Path Forever installed.
+local Terrain
+if flags.terrain or flags.spf then
+	flags.terrain = true
+	Terrain = dofile(W_ROOT .. "/tools/sim/terrain.lua")
+	if not Terrain.Load(W_ROOT .. "/tools/sim/terrain") then
+		error("no terrain grids: run python3 -I tools/sim/bake_terrain.py PATH/TO/shortest-path-forever")
+	end
+end
+local OFFMESH = 1.5 -- a walk the grid cannot find costs the straight line times this
+if flags.spf then
+	-- Shortest Path Forever's public API, version 2 (EstimateWalks), answered at once from the grid.
+	rawset(_G, "ShortestPathForever", { API = { version = 2,
+		NavVersion = function() return "sim" end,
+		EstimateWalks = function(owner, from, targets, callback)
+			local ai, ax, ay = W.ToWorld(from.map, from.x, from.y)
+			local costs = {}
+			for i, t in ipairs(targets) do
+				local bi, bx, by = W.ToWorld(t.map, t.x, t.y)
+				costs[i] = (ai and bi == ai and Terrain.Yards(ai, ax, ay, bx, by)) or false
+			end
+			callback(costs)
+		end } })
+end
 if #W.loadErrors > 0 then
 	for _, e in ipairs(W.loadErrors) do io.stderr:write("load error: " .. e .. "\n") end
 	os.exit(2)
@@ -294,9 +320,14 @@ function Sim.MoveTo(mapID, x, y)
 	local a_i, ax, ay = W.ToWorld(W.pos.mapID, W.pos.x, W.pos.y)
 	local b_i, bx, by = W.ToWorld(mapID, x, y)
 	local speed = flags.nomount and RUN or ns.Travel.WalkSpeed()
-	local walk, yd
+	local walk, yd, straight
 	if a_i and b_i and a_i == b_i then
 		yd = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+		if Terrain and Terrain.Has(a_i) and yd > 20 then
+			local t = Terrain.Yards(a_i, ax, ay, bx, by)
+			straight = yd
+			if t then yd = t else yd = yd * OFFMESH end
+		end
 		walk = yd / speed
 	end
 	local secs, mode = walk, "walk"
@@ -324,6 +355,11 @@ function Sim.MoveTo(mapID, x, y)
 	end
 	if mode == "walk" then
 		Sim.stats.yards = Sim.stats.yards + yd
+		if straight then
+			Sim.stats.straightYards = Sim.stats.straightYards + straight
+			Sim.stats.terrainYards = Sim.stats.terrainYards + yd
+			if yd == straight * OFFMESH then Sim.stats.offMesh = Sim.stats.offMesh + 1 end
+		end
 		Sim.LearnTaxis(a_i, ax, ay, bx, by)
 	else
 		Sim.stats.rides[mode] = (Sim.stats.rides[mode] or 0) + 1
@@ -421,7 +457,7 @@ end
 
 function Sim.Run(race, class, maxLevel, maxHours)
 	Sim.stats = { steps = 0, turnins = 0, accepts = 0, yards = 0, travelSecs = 0, workSecs = 0, questXP = 0, killXP = 0,
-		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, hearths = 0, binds = 0, enemyCity = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
+		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, hearths = 0, binds = 0, enemyCity = 0, straightYards = 0, terrainYards = 0, offMesh = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
 	Sim.Reset(race, class)
 	local lastKey, sameCount = nil, 0
 	local limit = (maxHours or 12) * 3600
@@ -530,6 +566,15 @@ function Sim.Summary(race, class)
 	lines[#lines + 1] = string.format("  steps %d, accepted %d, turned in %d, in log %d", st.steps, st.accepts, st.turnins, #W.order)
 	lines[#lines + 1] = string.format("  travel %.0f yd (%.1f h), work %.1f h, continent hops %d, map changes %d",
 		st.yards, st.travelSecs / 3600, st.workSecs / 3600, st.continentHops, st.mapChanges)
+	if Terrain then
+		lines[#lines + 1] = string.format("  terrain: walked %.0f yd for %.0f yd of straight line (x%.2f), %d walks off the grid (x%.1f)",
+			st.terrainYards, st.straightYards, st.straightYards > 0 and st.terrainYards / st.straightYards or 0, st.offMesh, OFFMESH)
+		if flags.spf then
+			local _, _, _, ps = ns.Pathing.Status()
+			lines[#lines + 1] = string.format("  QuestRoute asked for %d terrain walks: %d answered, %d none, %d cache hits",
+				ps.asked, ps.answered, ps.failed, ps.hits)
+		end
+	end
 	local r = {}
 	for k, v in pairs(st.rides) do r[#r + 1] = k .. " " .. v end
 	table.sort(r)

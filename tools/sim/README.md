@@ -94,3 +94,36 @@ First search (December 2026, 150 h cap): of 21 candidate values, only `LEG_RADIU
 at 1.5. The shipped defaults stayed. `routeBand`, `ANCHOR_CAP` and `ABOVE_DO=3` changed
 nothing in these runs (legs mode does not read the band). Differences under about 2% between
 two runs are within what small route changes cause, so treat them as noise.
+
+## Terrain walking (`--terrain`, `--spf`)
+
+By default walks are straight lines. With terrain grids baked from Shortest Path Forever's
+walking maps (https://github.com/cjber/shortest-path-forever, GPL-3.0, Copyright (C) 2026
+Cillian Berragan), walks follow the ground instead:
+
+```bash
+git clone --depth 1 https://github.com/cjber/shortest-path-forever ../shortest-path-forever
+python3 -I tools/sim/bake_terrain.py ../shortest-path-forever   # writes tools/sim/terrain/0.bin, 1.bin (git-ignored)
+tools/sim/judge.sh 60 150 --terrain   # walks follow the ground; QuestRoute plans with straight lines
+tools/sim/judge.sh 60 150 --spf       # QuestRoute also gets the walks, as with Shortest Path Forever installed
+```
+
+`bake_terrain.py` reads the data files only; it does not run Shortest Path Forever's code.
+It keeps each cell's surface (blocked, ground, water) and its steps to the eight neighbours,
+merged into 32-yard cells, for Eastern Kingdoms and Kalimdor (other maps stay straight
+lines). Floors, bridges, caves and drops are left out, so a town on several levels is
+walked as its ground. `terrain.lua` runs A* over those cells (swimming costs 1.5 times as
+much). `--spf` answers QuestRoute's `ShortestPathForever.API.EstimateWalks` calls from the
+same grid.
+
+First run (December 2026, 150 h cap, all 10 races reach 60):
+
+| Walks | Mean hours to 60 | Range |
+|---|---|---|
+| Straight lines | 119.1 | 115.9–123.6 |
+| Terrain, QuestRoute plans straight | 123.8 | 120.3–128.7 |
+| Terrain, QuestRoute sees it (`--spf`) | 123.6 | 120.1–128.6 |
+
+Ground walks are about 11% longer than the straight line, which costs about 4% of the total
+time. Giving QuestRoute the walks gains only about 0.2 h, because the order of legs inside a
+zone does not use walking times; only the travel choice (walk, fly, boat, hearth) does.
