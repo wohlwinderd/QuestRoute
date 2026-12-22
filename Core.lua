@@ -40,7 +40,8 @@ local DEFAULTS = {
 	-- 1.14.0: guide-style committed legs
 	legs = true,
 	-- 1.18.0: do all objectives, then turn in, then pick up, then repeat
-	batch = true,
+	-- Unreleased: off by default (slower in the simulator)
+	batch = false,
 	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
 	parkNoXP = true,
 	-- Unreleased: lead with the best trip when the zone is done; far pick-ups for little XP last
@@ -603,6 +604,8 @@ local function applyDefaults()
 		local qr = QuestRouteDB.objTracker ~= "blizzard"
 		QuestRouteDB.objList, QuestRouteDB.hideBlizzTracker = qr, qr
 	end
+	-- 1.18.0 saved batch = true for everyone: turn it off once, then keep the player's choice.
+	if not QuestRouteDB.batchOffOnce then QuestRouteDB.batch, QuestRouteDB.batchOffOnce = false, true end
 	for k, v in pairs(DEFAULTS) do if QuestRouteDB[k] == nil then QuestRouteDB[k] = v end end
 	-- 1.5: the old default theme was "blue". First time we see a 1.4 saved var, switch it
 	-- to class colours. A player who later picks "blue" keeps it (uiVersion is already set).

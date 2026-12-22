@@ -12,7 +12,7 @@ database").
 
 ## New in 1.18.0
 
-**Batch order.** The route does every objective in your log first, then every turn-in, then the next pick-ups, then repeats, instead of turning each quest in as soon as it is done. `/qroute batch off` restores the old order. **Footer fix:** the "No quests in this zone" message and the "Suggested:" line no longer draw over the OBJECTIVES header. `/reload` is enough.
+**Batch order.** The route does every objective in your log first, then every turn-in, then the next pick-ups, then repeats, instead of turning each quest in as soon as it is done. Off by default since the next version; `/qroute batch on` turns it on. **Footer fix:** the "No quests in this zone" message and the "Suggested:" line no longer draw over the OBJECTIVES header. `/reload` is enough.
 
 ## New in 1.16.2
 

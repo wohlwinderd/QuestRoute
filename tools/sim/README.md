@@ -70,7 +70,7 @@ line names ("zone hop"). With a full log and nothing doable it abandons and skip
 ## Comparing two versions (`compare.py`) and finding waste (`waste.lua`)
 
 ```bash
-python3 tools/sim/compare.py old "--set=db.trips=false --set=db.parkFar=false --set=batchnear=0" new "" --seeds 1,2
+python3 tools/sim/compare.py old "--set=db.batch=true --set=db.trips=false --set=db.parkFar=false --set=batchnear=0" new "" --seeds 1,2
 luajit tools/sim/waste.lua Orc WARRIOR 60 150 --seed=1
 ```
 
@@ -95,7 +95,7 @@ batch order (`Route.BATCH_NEAR`), all off against all on:
 then to the suggested zone. That stands in for a choice the old guide left to you, so part of
 the gain depends on how well you would have chosen yourself. Next zone alone gave about 5-7%, long trips
 last about 15% more, near steps about 6% more. Tried and dropped: leaving a zone early for a
-better one (no gain). `--set=db.batch=false` is still about 2% faster than batch order.
+better one (no gain). Batch order (`--set=db.batch=true`) is off by default: it is about 2% slower.
 The thresholds 0.15 to 0.3 for long trips gave nearly the same result.
 
 ## Limits
