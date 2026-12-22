@@ -335,6 +335,7 @@ function ns.Recompute()
 			legOpts = {
 				hearth = ns.Travel and ns.Travel.Hearth and select(2, pcall(ns.Travel.Hearth)) or nil,
 				zoneOffersFn = getZoneOffers,
+				inLog = inLog,
 			}
 			if type(legOpts.hearth) ~= "table" then legOpts.hearth = nil end
 		end

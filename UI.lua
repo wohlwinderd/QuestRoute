@@ -1213,6 +1213,7 @@ local function xpLine(s)
 	if s.tag and TAG_TEXT[s.tag] then parts[#parts + 1] = TAG_TEXT[s.tag] end
 	if s.lowValue then parts[#parts + 1] = "|cffff9933low value|r" end
 	if s.parked == "gather" then parts[#parts + 1] = "|cffaaaaaagather separately|r" end
+	if s.parked == "logfull" then parts[#parts + 1] = "|cffaaaaaaquest log full|r" end
 	if #parts == 0 then return nil end
 	return table.concat(parts, "  ")
 end

@@ -1,5 +1,11 @@
 # QuestRoute changelog
 
+## Unreleased
+
+- **Fixed a pick-up that stayed on top after you took it.** Accepting a quest whose objective has no known location (for example *An Enchanting Lesson* in Elwynn) left its Accept step as the NOW step, because the zone's pick-up list was only refreshed on progress the route could see. The list now also refreshes when your quest log changes, and a quest that is already in your log is never offered.
+- **Full quest log: pick-ups no longer lead.** With 20 quests in your log the guide kept pointing at quest givers you could not take a quest from. Pick-ups are now parked at the bottom, marked *quest log full*, until you turn in or abandon a quest.
+- **New developer tool: `tools/sim`** (not in the packaged addon). It runs QuestRoute's own code headless against the bundled data and plays a simulated character from level 1, so a routing change can be checked for all races at once. See `tools/sim/README.md`. In its 150-hour runs, every race stalled at levels 21 to 31 before these two fixes and reached 57 to 59 after them.
+
 ## 1.18.0 — December 21, 2026
 
 - **Batch order.** Do every objective in your log first, then every turn-in, then the next pick-ups, then repeat. A quest is no longer slotted in for turn-in the moment it finishes. Nearest-first order is kept inside each phase; the quest you pick still comes first. `/qroute batch off` (or the Quests-tab checkbox) restores the old order.

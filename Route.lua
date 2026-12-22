@@ -757,9 +757,33 @@ local function isClassStep(s)
 	return s.questID and s.questID > 0 and DB and DB.IsMyClassQuest and DB.IsMyClassQuest(s.questID, s.header) or false
 end
 
+-- 1.18.1: the quest log is full (20 quests in Forever 1.60.1): a pick-up cannot be taken
+-- until something is turned in or abandoned, so pick-ups never lead then.
+local QUEST_LOG_MAX = 20
+function Route.LogFull()
+	local n
+	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+		local ok, _, nq = pcall(C_QuestLog.GetNumQuestLogEntries)
+		if ok then n = tonumber(nq) end
+	end
+	if not n and GetNumQuestLogEntries then
+		local ok, _, nq = pcall(GetNumQuestLogEntries)
+		if ok then n = tonumber(nq) end
+	end
+	if not n then return false end
+	local max
+	if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
+		local ok, v = pcall(C_QuestLog.GetMaxNumQuestsCanAccept)
+		if ok then max = tonumber(v) end
+	end
+	max = max or tonumber(MAX_QUESTLOG_QUESTS) or QUEST_LOG_MAX
+	return max > 0 and n >= max
+end
+
 function Route.ParkReason(s, level)
 	if not s or not s.questID then return nil end
 	local F = ns.Forever
+	if s.stepType == "ACCEPT" and Route.LogFull() then return "logfull" end
 	if s.stepType ~= "TURNIN" and stepColour(s, level) == "red" then return "red" end
 	if s.stepType == "DO" and F and F.UnsourcedItems and F.UnsourcedItems(s.questID) then return "gather" end
 	if isClassStep(s) then
