@@ -127,3 +127,18 @@ First run (December 2026, 150 h cap, all 10 races reach 60):
 Ground walks are about 11% longer than the straight line, which costs about 4% of the total
 time. Giving QuestRoute the walks gains only about 0.2 h, because the order of legs inside a
 zone does not use walking times; only the travel choice (walk, fly, boat, hearth) does.
+
+### Terrain-aware legs (`terrainLegs`)
+
+`QuestRouteDB.terrainLegs = true` makes the order of stops inside a leg (nearest
+neighbour, 2-opt, cheapest insertion, the next-leg and next-hub choice) use terrain walks
+from `Pathing.lua` instead of straight lines; leg radius, hub and grouping distances stay
+straight. It only acts when Shortest Path Forever or Polestar's router is loaded.
+
+With `--spf --set=db.terrainLegs=true`, all 10 races: 123.0 h mean to 60 against 123.6 h
+with it off: 3 races faster (Night Elf -4.6 h, Tauren -1.6 h, Troll -2.1 h), 3 slower (Orc
++1.9 h), 4 the same. That is below the 2% noise level and fails `tune.py`'s rule (5 of 8
+races faster), so it stays off. Terrain walks are about 11% longer than straight lines almost
+everywhere inside a zone, so they rarely change which stop is nearest. The simulator answers
+every walk at once; in the game answers arrive over a few frames (at most 12 searches
+pending), so the in-game effect would be smaller still.
