@@ -43,7 +43,6 @@ local DEFAULTS = {
 	batch = true,
 	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
 	parkNoXP = true,
-	terrainLegs = false,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode

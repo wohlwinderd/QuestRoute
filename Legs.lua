@@ -50,19 +50,6 @@ function Legs.Enabled()
 end
 
 local function dist(a, b) return (ns.Route.Dist(a, b)) end
--- Walking yards for ordering costs: the terrain walk (Pathing.lua, when Shortest Path
--- Forever or Polestar's router is loaded and terrainLegs is on), else the straight line.
--- Radii and grouping (LEG_RADIUS, HUB_YD, GROUP_YD) stay straight-line on purpose.
-local function terrainOn()
-	return QuestRouteDB and QuestRouteDB.terrainLegs == true and ns.Pathing and ns.Pathing.Yards
-end
-local function walk(a, b)
-	if terrainOn() and a and b then
-		local y = ns.Pathing.Yards(a, b, true)
-		if y then return y end
-	end
-	return dist(a, b)
-end
 local function located(s) return s and ((s.wx and s.wy) or (s.mapID and s.x and s.y)) end
 local function key(s)
 	if ns.Steps and ns.Steps.Key then return ns.Steps.Key(s) end
@@ -161,7 +148,7 @@ local function selectedID()
 end
 
 local SETTINGS = { "classFirst", "hubFirst", "difficulty", "routeBand", "showDungeon", "showRed", "zoneFilter",
-	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue", "parkNoXP", "terrainLegs" }
+	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue", "parkNoXP" }
 local function settingsSig()
 	local D = QuestRouteDB or {}
 	local parts = {}
@@ -216,7 +203,7 @@ local function nearestOrder(start, items)
 		local bi, bd
 		for i, it in ipairs(items) do
 			if not used[i] then
-				local d = cur and walk(cur, it.p) or 0
+				local d = cur and dist(cur, it.p) or 0
 				if not bd or d < bd or (d == bd and (it.s.questID or 0) < (items[bi].s.questID or 0)) then bi, bd = i, d end
 			end
 		end
@@ -239,7 +226,7 @@ local function twoOpt(start, items, home)
 	end
 	local function d(a, b)
 		if not a or not b then return 0 end
-		return walk(a, b)
+		return dist(a, b)
 	end
 	local improved, checks = true, 0
 	while improved and checks < budget do
@@ -437,7 +424,7 @@ local function chooseAnchor(player, list, level)
 	if #cand > 0 then
 		local best, bestScore
 		for _, c in ipairs(ns.Route.Cluster(cand, T.HUB_YD)) do
-			local d = (player and (player.wx or player.x)) and walk(player, c) or 0
+			local d = (player and (player.wx or player.x)) and dist(player, c) or 0
 			local w = 0
 			for _, m in ipairs(c.members) do w = w + ((m.stepType == "TURNIN") and T.TURNIN_W or 1) end
 			local sc = (d + T.ANCHOR_D0) / math.min(w, T.ANCHOR_CAP)
@@ -461,9 +448,9 @@ local function insertCheap(order, s, minPos, start)
 	for i = minPos, #order + 1 do
 		local a = (i == 1) and start or order[i - 1]
 		local b = order[i]
-		local ca = (a and located(a)) and walk(a, s) or 0
-		local cb = (b and located(b)) and walk(s, b) or 0
-		local cab = (a and b and located(a) and located(b)) and walk(a, b) or 0
+		local ca = (a and located(a)) and dist(a, s) or 0
+		local cb = (b and located(b)) and dist(s, b) or 0
+		local cab = (a and b and located(a) and located(b)) and dist(a, b) or 0
 		local c = ca + cb - cab
 		if not bestC or c < bestC - 0.5 then bestI, bestC = i, c end
 	end
@@ -622,7 +609,7 @@ function Legs.NextHub(player, offers)
 	if #cand == 0 then return nil end
 	local best, bestScore
 	for _, c in ipairs(ns.Route.Cluster(cand, T.HUB_YD)) do
-		local d = (player and (player.wx or player.x)) and walk(player, c) or 0
+		local d = (player and (player.wx or player.x)) and dist(player, c) or 0
 		local sc = (d + 300) / math.min(#c.members, 6)
 		if not bestScore or sc < bestScore then best, bestScore = c, sc end
 	end
