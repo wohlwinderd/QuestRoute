@@ -143,6 +143,8 @@ C_Map = ns_({
 local RACES = {
 	Human = { 1, "Alliance" }, Orc = { 2, "Horde" }, Dwarf = { 3, "Alliance" }, NightElf = { 4, "Alliance" },
 	Scourge = { 5, "Horde" }, Tauren = { 6, "Horde" }, Gnome = { 7, "Alliance" }, Troll = { 8, "Horde" },
+	-- Forever's Skyborne (ChrRaces 95 / 96, start on Zephras Isle)
+	HighOrder = { 95, "Alliance" }, Windshaper = { 96, "Horde" },
 }
 local CLASSES = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
 W.RACES, W.CLASSES = RACES, CLASSES

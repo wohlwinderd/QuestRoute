@@ -30,8 +30,8 @@ local Sim = {}
 -- Start NPC of each race's first quest (uiMap position comes from the bundled data).
 local START_BIND = { Human = "Northshire Abbey", Dwarf = "Coldridge Valley", Gnome = "Coldridge Valley",
 	NightElf = "Shadowglen", Orc = "Valley of Trials", Troll = "Valley of Trials", Scourge = "Deathknell",
-	Tauren = "Camp Narache" }
-local START_NPC = { Human = 823, Dwarf = 658, Gnome = 658, NightElf = 2079, Orc = 3143, Troll = 3143, Scourge = 1568, Tauren = 2981 }
+	Tauren = "Camp Narache", HighOrder = "Valanaar", Windshaper = "Valanaar" }
+local START_NPC = { HighOrder = 251362, Windshaper = 251362, Human = 823, Dwarf = 658, Gnome = 658, NightElf = 2079, Orc = 3143, Troll = 3143, Scourge = 1568, Tauren = 2981 }
 -- Classic XP needed per level (1..59), WoW: Forever uses the same curve.
 local XP_TO_LEVEL = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400,
 	16000, 17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800,

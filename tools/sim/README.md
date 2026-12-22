@@ -19,7 +19,8 @@ Arguments: race, class, target level, hour limit. `--trace` prints every NOW ste
 `--line` prints one markdown table row; `--noflights` turns off flight paths, boats and
 portals (another continent then costs a flat 15 minutes); `--nohearth` leaves the hearthstone
 unused; `--nomount` keeps run speed after 40. Races: Human, Dwarf, Gnome, NightElf, Orc, Troll,
-Scourge, Tauren.
+Scourge, Tauren, HighOrder and Windshaper (the Alliance and Horde Skyborne, starting on
+Zephras Isle at *Coming of Age*, race IDs 95 and 96).
 
 ```bash
 tools/sim/judge.sh 60 150
@@ -72,7 +73,7 @@ Absolute hours are not realistic: the simulator has no deaths, vendor trips or
 class training, walks in straight lines (no terrain, so a walk can cross mountains or water
 the planner does not know about), and uses fixed objective counts
 (8 kills, 6 items, 4 objects). Compare runs with each other, not with real play times.
-Skyborne (Zephras Isle) has no start position yet.
+Both Skyborne runs use the Warrior class; which classes Skyborne can be is not modelled.
 
 ## Tuning (`tune.py`)
 
