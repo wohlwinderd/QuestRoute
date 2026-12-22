@@ -140,7 +140,7 @@ The guide window now looks like part of your own UI.
   wheel scales it.
 - **Themes.** `navy` is gone. If you were on navy or the old default (`class`) you are moved to
   `native` once. `class`, `blue`, `dark`, `horde` and `parchment` still work and tint Blizzard's
-  frame: `/qroute theme native|class|blue|dark|horde|parchment`.
+  frame: `/qroute theme native|modern|class|blue|dark|horde|parchment`.
 
 The NOW / NEXT arrangement and the tools-on-hover idea were inspired by
 [Factoruide Guide](https://www.curseforge.com/wow/addons/factoruide-guide) (MIT). No code, art,
@@ -434,7 +434,8 @@ See **About the quest database** below for where the data comes from and the lic
 - **Tooltips and nameplates.** Mobs and items you still need show `Needed for: Vile Familiars 4/8`
   (skipped when the game's tooltip already lists the objective), and their nameplates get a small
   quest icon. Both stay silent in instances or wherever the game hides unit identity.
-- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|class|blue|dark|horde|parchment`, `/qroute skin auto|blizzard|elvui|tukui`.
+- **Modern style.** `/qroute theme modern`, or Options > General > Window style: a flat dark window with more spacing, one accent colour and the current step on a card. The options page, menus and small windows change with it. `native` stays the default.
+- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|modern|class|blue|dark|horde|parchment`, `/qroute skin auto|blizzard|elvui|tukui`.
 
 ### About the quest database
 
@@ -555,7 +556,7 @@ then start the game again. `/reload` does **not** load files that are new to the
 | `/qroute hearth`, `/qroute hearth here` | show / set your hearthstone spot (also learned when you bind) |
 | `/qroute xp on/off`, `/qroute lowvalue hide/show` | XP and time line, low-value steps |
 | `/qroute tips on/off`, `/qroute plates on/off` | tooltip lines, nameplate icons |
-| `/qroute compact`, `font 8-16`, `theme class/blue/dark/horde/parchment` | window look |
+| `/qroute compact`, `font 8-16`, `theme native/modern/class/blue/dark/horde/parchment` | window look |
 | `/qroute history clear`, `/qroute poi`, `/qroute debug` | misc |
 
 ## How the route is built

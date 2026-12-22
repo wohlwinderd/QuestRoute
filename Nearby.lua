@@ -50,11 +50,13 @@ local function create()
 	win:SetMovable(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
 	win:SetScript("OnDragStart", win.StartMoving)
 	win:SetScript("OnDragStop", win.StopMovingOrSizing)
-	if win.SetBackdrop then
+	local function classic()
+		if not win.SetBackdrop then return end
 		win:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 		local t = ns.UI.ThemeColors and ns.UI.ThemeColors() or ns.UI.THEMES.blue
 		win:SetBackdropColor(unpack(t.bg)); win:SetBackdropBorderColor(unpack(t.border))
 	end
+	classic()
 	win.title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	win.title:SetPoint("TOPLEFT", 10, -8)
 	win.title:SetText("Nearby quests")
@@ -83,6 +85,8 @@ local function create()
 	win.empty = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	win.empty:SetPoint("TOPLEFT", 10, -28)
 	win:Hide()
+	ns.Skin.Window(win, classic)
+	ns.Skin.Close(close)
 	return win
 end
 
@@ -118,9 +122,11 @@ function Nearby.TextDialog(title, text, onAccept)
 		dialog:SetPoint("CENTER")
 		dialog:SetFrameStrata("DIALOG")
 		dialog:EnableMouse(true)
-		if dialog.SetBackdrop then
+		local function classic()
+			if not dialog.SetBackdrop then return end
 			dialog:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 		end
+		classic()
 		dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		dialog.title:SetPoint("TOP", 0, -10)
 		local sf = CreateFrame("ScrollFrame", nil, dialog, "UIPanelScrollFrameTemplate")
@@ -136,6 +142,8 @@ function Nearby.TextDialog(title, text, onAccept)
 		dialog.cancel:SetSize(90, 22); dialog.cancel:SetPoint("BOTTOMRIGHT", -12, 10)
 		dialog.cancel:SetText("Close")
 		dialog.cancel:SetScript("OnClick", function() dialog:Hide() end)
+		ns.Skin.Window(dialog, classic)
+		ns.Skin.Button(dialog.ok); ns.Skin.Button(dialog.cancel)
 	end
 	dialog.title:SetText(title)
 	dialog.edit:SetText(text or "")

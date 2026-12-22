@@ -562,7 +562,8 @@ local function makeConfirm()
 	confirm:SetFrameStrata("FULLSCREEN_DIALOG")
 	confirm:SetSize(280, 90)
 	confirm:SetClampedToScreen(true)
-	if confirm.SetBackdrop then
+	local function classic()
+		if not confirm.SetBackdrop then return end
 		confirm:SetBackdrop({
 			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -572,6 +573,7 @@ local function makeConfirm()
 		confirm:SetBackdropColor(0, 0, 0, 0.94)
 		confirm:SetBackdropBorderColor(0.6, 0.3, 0.2, 1)
 	end
+	classic()
 	confirm.text = confirm:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	confirm.text:SetPoint("TOPLEFT", 12, -12)
 	confirm.text:SetPoint("RIGHT", -12, 0)
@@ -600,6 +602,10 @@ local function makeConfirm()
 	end)
 	confirm.no:SetScript("OnClick", function() Obj.HideAbandonConfirm() end)
 	confirm:Hide()
+	if ns.Skin then
+		ns.Skin.Window(confirm, classic)
+		ns.Skin.Button(confirm.yes); ns.Skin.Button(confirm.no)
+	end
 	return confirm
 end
 
@@ -688,7 +694,8 @@ local function ensureMenu()
 	menu:SetSize(200, 10)
 	menu:SetClampedToScreen(true)
 	if menu.EnableKeyboard then menu:EnableKeyboard(true) end
-	if menu.SetBackdrop then
+	local function classic()
+		if not menu.SetBackdrop then return end
 		menu:SetBackdrop({
 			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -698,6 +705,8 @@ local function ensureMenu()
 		menu:SetBackdropColor(0, 0, 0, 0.94)
 		menu:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
 	end
+	classic()
+	if ns.Skin then ns.Skin.Window(menu, classic) end
 	menu:EnableMouse(true)
 	menu:SetScript("OnKeyDown", function(self, key)
 		if key == "ESCAPE" or key == "ESCAPE_KEY" then Obj.CloseMenu() end
@@ -814,6 +823,7 @@ function Obj.OpenMenu(q, anchor)
 		b:Show()
 		y = y - rowH
 	end
+	if ns.Skin then ns.Skin.Texts(m) end
 	for i = #items + 1, #menuButtons do menuButtons[i]:Hide(); menuButtons[i]._action = nil end
 	m:SetHeight(12 + #items * rowH)
 	m:SetWidth(width)

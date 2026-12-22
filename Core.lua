@@ -1077,7 +1077,7 @@ local function bindSlash()
 	end)
 	C.Bind("theme", function(rest)
 		if rest == "class" or (UI.THEMES and UI.THEMES[rest]) then D().theme = rest; UI.ApplyTheme() end
-		print_("theme: " .. (D().theme or "native") .. " (native, class, blue, dark, horde, parchment)")
+		print_("theme: " .. (D().theme or "native") .. " (native, modern, class, blue, dark, horde, parchment)")
 	end)
 	C.Bind("skin", function(rest)
 		local valid = { auto = true, blizzard = true, elvui = true, tukui = true }

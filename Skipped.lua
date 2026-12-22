@@ -117,12 +117,17 @@ local function create()
 	end
 
 	win:Hide()
+	if ns.Skin then
+		ns.Skin.Window(win, applySkin)
+		ns.Skin.Close(close); ns.Skin.Button(win.all)
+		for _, row in ipairs(win.rows) do ns.Skin.Button(row.restore) end
+	end
 	return win
 end
 
 function Skipped.Refresh()
 	if not (win and win.IsShown and win:IsShown()) then return end
-	applySkin(win)
+	if not (ns.Skin and ns.Skin.On()) then applySkin(win) end
 	local list = (ns.Steps and ns.Steps.ListSkipped and ns.Steps.ListSkipped()) or {}
 	win.title:SetText(string.format("Skipped quests (%d)", #list))
 	if win.empty then

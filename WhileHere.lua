@@ -13,6 +13,7 @@ WH.MAX_DETOUR_YD = 250
 WH.RUN_SPEED = 7
 WH.ROW_H = 15
 WH.HEADER_H = 14
+local CLASSIC_HEADER_H, CLASSIC_ROW_H = WH.HEADER_H, WH.ROW_H
 
 local container
 local headerText
@@ -118,8 +119,42 @@ local function ensureWidgets(parent)
 		r:Hide()
 		rows[i] = r
 	end
+	WH.ApplySkin()
 	container:Hide()
 	return container
+end
+
+-- Colours and fonts for the current theme (called by UI.ApplyTheme).
+function WH.ApplySkin()
+	if not container then return end
+	local modern = ns.UI and ns.UI.IsModern and ns.UI.IsModern()
+	local m = ns.UI and ns.UI.MODERN
+	if modern then
+		ns.Compat.SetColorTexture(container.bg, 1, 1, 1, 0.035)
+		ns.Compat.SetColorTexture(container.bar, 1, 1, 1, 0.18)
+		headerText:SetText("While you're here")
+	else
+		ns.Compat.SetColorTexture(container.bg, 0.08, 0.10, 0.13, 0.65)
+		ns.Compat.SetColorTexture(container.bar, 0.45, 0.72, 0.95, 0.65)
+		headerText:SetText("|cff8ca8c8WHILE YOU'RE HERE|r")
+	end
+	WH.HEADER_H, WH.ROW_H = modern and 22 or CLASSIC_HEADER_H, modern and 18 or CLASSIC_ROW_H
+	local x = modern and 12 or 8
+	headerText:ClearAllPoints(); headerText:SetPoint("TOPLEFT", x, modern and -6 or -2)
+	local function font(fs, name)
+		if modern then ns.UI.ApplyFontTo(fs, name)
+		elseif fs._qrModern then ns.UI.ForgetFont(fs); fs:SetFontObject(GameFontHighlightSmall) end
+		fs._qrModern = modern or nil
+	end
+	font(headerText, "Muted")
+	for i = 1, WH.MAX_ITEMS do
+		local r = rows[i]
+		r:SetHeight(WH.ROW_H)
+		font(r.label, "Small"); font(r.tag, "Muted")
+		r.label:ClearAllPoints()
+		r.label:SetPoint("LEFT", x, 0); r.label:SetPoint("RIGHT", r.tag, "LEFT", -6, 0)
+		r.tag:ClearAllPoints(); r.tag:SetPoint("RIGHT", modern and -10 or -6, 0)
+	end
 end
 
 function WH.Hide()
@@ -159,7 +194,8 @@ function WH.Render(parent, y, st, cur)
 	local box = ensureWidgets(parent)
 	if not box then return y end
 
-	local totalH = WH.HEADER_H + (#items * WH.ROW_H) + 5
+	local modern = ns.UI and ns.UI.IsModern and ns.UI.IsModern()
+	local totalH = (modern and 4 or 0) + WH.HEADER_H + (#items * WH.ROW_H) + 5
 	box:ClearAllPoints()
 	box:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -(y + 3))
 	box:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -(y + 3))
@@ -175,8 +211,8 @@ function WH.Render(parent, y, st, cur)
 			r:ClearAllPoints()
 			r:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(WH.HEADER_H + (i - 1) * WH.ROW_H + 2))
 			r:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -(WH.HEADER_H + (i - 1) * WH.ROW_H + 2))
-			r.label:SetText(verb .. "|cffc8d4e0" .. (it.title or "") .. "|r")
-			r.tag:SetText(string.format("|cff8ca8c8+%ds|r", it.detourSecs))
+			r.label:SetText(verb .. "|cff" .. (modern and "edf2f7" or "c8d4e0") .. (it.title or "") .. "|r")
+			r.tag:SetText(string.format(modern and "+%ds" or "|cff8ca8c8+%ds|r", it.detourSecs))
 			r:Show()
 		else
 			r:Hide()

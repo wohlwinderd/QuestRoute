@@ -149,6 +149,13 @@ local function registerAddonCategory(frame, name, parentCategory)
 	return nil
 end
 
+-- Background of a page opened outside Blizzard's settings window.
+local function paintBg(p)
+	if not (p and p.bg) then return end
+	local m = ns.UI.MODERN.bg
+	if ns.Skin.On() then ns.Compat.SetColorTexture(p.bg, m[1], m[2], m[3], 0.97) else ns.Compat.SetColorTexture(p.bg, 0, 0, 0, 0.92) end
+end
+
 local function showStandalone(p, w, h)
 	p:SetParent(UIParent)
 	p:ClearAllPoints()
@@ -161,12 +168,17 @@ local function showStandalone(p, w, h)
 		ns.Compat.SetColorTexture(p.bg, 0, 0, 0, 0.92)
 		local close = CreateFrame("Button", nil, p, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT")
+		ns.Skin.Close(close)
 	end
+	paintBg(p)
 	for _, other in ipairs({ panel, changelogPanel, commandsPanel }) do
 		if other and other ~= p then other:Hide() end
 	end
 	p:Show()
 end
+
+-- "relaxed|normal" would show as a line break: | starts a code in WoW text. || is a plain |.
+local function plainPipes(text) return (tostring(text or ""):gsub("|", "||")) end
 
 local PAD, GUTTER, COL_GAP, ROW_GAP = 16, 24, 16, 8
 local CHECK_SIZE, LABEL_GAP, MIN_COL, FALLBACK_W = 26, 4, 120, 660
@@ -331,7 +343,7 @@ end
 local function addBlock(p, style, text, gapAfter)
 	local fs = p.content:CreateFontString(nil, "ARTWORK", style == "header" and "GameFontNormal" or "GameFontHighlightSmall")
 	if style == "header" then styleHeader(fs) else styleBody(fs) end
-	fs:SetText(text or "")
+	fs:SetText(plainPipes(text))
 	fs._gapAfter = gapAfter or (style == "header" and 6 or 8)
 	p.blocks = p.blocks or {}
 	p.blocks[#p.blocks + 1] = fs
@@ -436,10 +448,12 @@ local function buildTextPanel(spec, parent)
 		end
 		if p.body and p.getText then p.body:SetText(p.getText() or "") end
 		if p.fillBlocks then p.fillBlocks(p) end
+		ns.Skin.Texts(p)
 		layoutTextPanel(p)
 	end)
 	p:SetScript("OnSizeChanged", function() layoutTextPanel(p) end)
 	if p.fillBlocks then p.fillBlocks(p) end
+	ns.Skin.Window(p)
 	layoutTextPanel(p)
 	p.category = registerAddonCategory(p, spec.name, parent)
 	return p
@@ -508,9 +522,7 @@ local function showSection(id)
 	if panel.tabButtons then
 		for _, b in ipairs(panel.tabButtons) do
 			local on = b._section == id
-			if b._label and b._label.SetTextColor then
-				if on then ns.Compat.SetTextColor(b._label, 1, 0.82, 0, 1) else ns.Compat.SetTextColor(b._label, 0.8, 0.8, 0.8, 1) end
-			end
+			ns.Skin.Choice(b, on)
 			b._active = on
 		end
 	end
@@ -606,7 +618,7 @@ local function layoutOptions(p)
 		local show = (activeSection == "quests")
 		if show and ns.Zones and ns.Zones.Line then
 			local line = ns.Zones.Line()
-			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed|normal|challenging)") or "Suggested zone depends on your level, faction and difficulty.")
+			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed||normal||challenging)") or "Suggested zone depends on your level, faction and difficulty.")
 		else
 			p.suggestNote:SetText("")
 		end
@@ -665,6 +677,29 @@ local function layoutOptions(p)
 				if w and w.Hide then w:Hide() end
 			end
 		end
+	end
+
+	if p.styleChips then
+		local show = (activeSection == "general")
+		p.styleLabel:SetShown(show)
+		if show then
+			p.styleLabel:ClearAllPoints()
+			p.styleLabel:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -(y + 4))
+			local x0 = 200
+			local x = x0
+			for _, b in ipairs(p.styleChips) do
+				local bw = 60
+				local ok, sw = pcall(b._label.GetStringWidth, b._label)
+				if ok and type(sw) == "number" and sw > 0 then bw = math.floor(sw + 18) end
+				if x > x0 and x + bw > contentW then x = x0; y = y + 26 end
+				b:SetSize(bw, 22)
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", p.content, "TOPLEFT", x, -y)
+				x = x + bw + 4
+			end
+			y = y + 32
+		end
+		for _, b in ipairs(p.styleChips) do b:SetShown(show) end
 	end
 
 	if p.opacitySlider or p.fontSlider then
@@ -787,7 +822,7 @@ local function makeHeaderButton(parent, width, text, tooltip, onClick)
 	if tooltip then
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(tooltip, 1, 1, 1, 1, true)
+			GameTooltip:SetText(plainPipes(tooltip), 1, 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -863,7 +898,7 @@ local function build()
 		local tip = (info and info.desc) or ""
 		tip = tip .. " Click to cycle Relaxed, Normal and Challenging. /qroute difficulty relaxed|normal|challenging"
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+		GameTooltip:SetText(plainPipes(tip), 1, 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	diff:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -942,7 +977,7 @@ local function build()
 		end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+			GameTooltip:SetText(plainPipes(tip), 1, 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1014,10 +1049,11 @@ local function build()
 		end)
 		sl:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+			GameTooltip:SetText(plainPipes(tip), 1, 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		sl:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		ns.Skin.Slider(sl)
 		sl._sync()
 		return sl
 	end
@@ -1031,6 +1067,45 @@ local function build()
 		8, 16, 1,
 		function(v) return tostring(math.floor((v or 10) + 0.5)) end,
 		function() if ns.UI and ns.UI.ApplyFonts then ns.UI.ApplyFonts() end; if ns.UI and ns.UI.Refresh then ns.UI.Refresh(true) end end)
+	-- Window style: one chip per theme.
+	panel.styleLabel = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	panel.styleLabel:SetText("Window style")
+	panel.styleLabel:SetJustifyH("LEFT")
+	panel.styleChips = {}
+	for _, name in ipairs(ns.UI.THEME_ORDER) do
+		local b = CreateFrame("Button", nil, content)
+		hookButton(b)
+		b._label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		b._label:SetPoint("CENTER")
+		b._label:SetText(ns.UI.THEME_NAMES[name] or name)
+		b._theme = name
+		b:SetScript("OnClick", function(self)
+			QuestRouteDB.theme = self._theme
+			ns.UI.ApplyTheme()
+			Options.RefreshLook()
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(({ native = "Blizzard's own frame, or the look of ElvUI / Tukui when loaded.",
+				modern = "A flat dark window with more spacing, one accent colour and the current step on a card. Also restyles this page, the menus and the small windows." })[self._theme]
+				or "Blizzard's frame in other colours.", 1, 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		panel.styleChips[#panel.styleChips + 1] = b
+	end
+	function Options.RefreshLook()
+		if not panel then return end
+		local cur = (QuestRouteDB and QuestRouteDB.theme) or "native"
+		for _, b in ipairs(panel.styleChips) do ns.Skin.Choice(b, b._theme == cur, true) end
+		for _, b in ipairs(panel.tabButtons) do ns.Skin.Choice(b, b._active) end
+		paintBg(panel)
+		for _, p in ipairs({ Options.GetChangelogPanel(), Options.GetCommandsPanel() }) do
+			paintBg(p)
+			layoutTextPanel(p) -- line heights follow the font
+		end
+		layoutOptions(panel)
+	end
 	function Options.RefreshLookSliders()
 		if panel.opacitySlider and panel.opacitySlider._sync then panel.opacitySlider._sync() end
 		if panel.fontSlider and panel.fontSlider._sync then panel.fontSlider._sync() end
@@ -1052,7 +1127,7 @@ local function build()
 			ns.RequestUpdate(0, true)
 		end)
 		if c[3] then
-			cb:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(c[3], 1, 1, 1, 1, true); GameTooltip:Show() end)
+			cb:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(plainPipes(c[3]), 1, 1, 1, 1, true); GameTooltip:Show() end)
 			cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		end
 		bucket[#bucket + 1] = cb
@@ -1068,12 +1143,12 @@ local function build()
 	local extra = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if extra.SetWordWrap then extra:SetWordWrap(true) end
 	extra:SetJustifyH("LEFT")
-	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|blizzard|elvui|tukui.")
+	extra:SetText(plainPipes("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|modern|class|blue|dark|horde|parchment, /qroute skin auto|blizzard|elvui|tukui."))
 	panel.extra = extra
 	local note = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if note.SetWordWrap then note:SetWordWrap(true) end
 	note:SetJustifyH("LEFT")
-	note:SetText("Bypass key for auto accept / turn-in: /qroute bypass shift|ctrl|alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute.")
+	note:SetText(plainPipes("Bypass key for auto accept / turn-in: /qroute bypass shift|ctrl|alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute."))
 	panel.note = note
 	local credits = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if credits.SetWordWrap then credits:SetWordWrap(true) end
@@ -1095,6 +1170,13 @@ local function build()
 	panel:SetScript("OnSizeChanged", function() layoutOptions(panel) end)
 	showSection("general")
 	layoutOptions(panel)
+
+	-- Modern look for the panel's widgets (turned on and off by Skin.Apply).
+	ns.Skin.Button(panel.tutorialBtn); ns.Skin.Button(panel.difficultyBtn); ns.Skin.Button(panel.skippedBtn)
+	for _, cb in ipairs(panel.checks) do ns.Skin.Check(cb, 14, 5) end
+	ns.Skin.Check(panel.objTrackerQuestRoute, 12); ns.Skin.Check(panel.objTrackerBlizzard, 12)
+	ns.Skin.Window(panel, nil)
+	Options.RefreshLook()
 
 	category = registerAddonCategory(panel, "QuestRoute")
 	buildChangelog(category)

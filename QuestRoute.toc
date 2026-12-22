@@ -41,6 +41,7 @@ Steps.lua
 Select.lua
 QuestieCompat.lua
 UI.lua
+Skin.lua
 WhileHere.lua
 Nearby.lua
 Skipped.lua
