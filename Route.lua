@@ -780,10 +780,41 @@ function Route.LogFull()
 	return max > 0 and n >= max
 end
 
+-- Unreleased: pick-ups that give no XP in the bundled data (holiday, reputation and
+-- war-effort turn-ins, Craftsman's Writs, repeatable "Mission" quests) never lead a
+-- leveling route. Class quests and quests that unlock another quest are exempt, and
+-- an XP figure the account has learned in game wins. Parked, never hidden.
+local prereqOf
+local function isPrereq(qid)
+	if not prereqOf then
+		prereqOf = {}
+		for _, raw in pairs(ns.QDBQuest or {}) do
+			if type(raw) == "string" then
+				local list = raw:match("\tp=([%-%d,]+)")
+				if list then for v in list:gmatch("%-?%d+") do prereqOf[math.abs(tonumber(v))] = true end end
+			elseif type(raw) == "table" and type(raw.p) == "table" then
+				for _, v in ipairs(raw.p) do prereqOf[math.abs(v)] = true end
+			end
+		end
+	end
+	return prereqOf[qid] == true
+end
+function Route.NoXP(qid)
+	local F = ns.Forever
+	local rec = qid and F and F.Quest(qid)
+	if not rec or not rec.n then return false end
+	if F.XP(qid) then return false end
+	if (tonumber(rec.c) or 0) ~= 0 then return false end
+	local learned = ns.Learn and ns.Learn.Get and ns.Learn.Get(qid)
+	if learned and learned.xp then return false end
+	return not isPrereq(qid)
+end
+
 function Route.ParkReason(s, level)
 	if not s or not s.questID then return nil end
 	local F = ns.Forever
 	if s.stepType == "ACCEPT" and Route.LogFull() then return "logfull" end
+	if s.stepType == "ACCEPT" and not (QuestRouteDB and QuestRouteDB.parkNoXP == false) and Route.NoXP(s.questID) then return "noxp" end
 	if s.stepType ~= "TURNIN" and stepColour(s, level) == "red" then return "red" end
 	if s.stepType == "DO" and F and F.UnsourcedItems and F.UnsourcedItems(s.questID) then return "gather" end
 	if isClassStep(s) then

@@ -47,6 +47,9 @@ on). A trip uses it when `Travel.Suggest` routes through it, and it then has a 1
 When the NOW step carries the guide's "Set your hearth here" tip (Legs.lua), the simulated
 player binds there; the bind name is the nearest flight master's town, else the zone.
 
+Parked steps are only taken when nothing else is left, and never a pick-up parked as
+"quest log full" or "no XP": a player on a leveling run skips those.
+
 When the guide has nothing in the zone, the simulated player does what a player would: heads
 for the first quest elsewhere in the log ("empty zone"), else for the zone the "Suggested:"
 line names ("zone hop"). With a full log and nothing doable it abandons and skips one quest.

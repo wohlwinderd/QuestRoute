@@ -416,7 +416,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			-- parked steps are still steps the guide shows; use one before giving up
 			for _, st in ipairs(route) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
 			end
 		end
 		if not s then
@@ -428,7 +428,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			QuestRouteDB.zoneFilter = zf
 			for _, st in ipairs(ns.state and ns.state.route or {}) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
 			end
 			if not s and #W.order >= LOG_MAX and Sim.AbandonOne(ns.state and ns.state.route or {}) then
 				abandoned = true
@@ -449,7 +449,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 				ns.Recompute()
 				for _, st in ipairs(ns.state and ns.state.route or {}) do
 					if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-						and st.parked ~= "logfull" then s = st; break end
+						and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
 				end
 				if not s then
 					-- the pick-up itself, if the guide still shows nothing

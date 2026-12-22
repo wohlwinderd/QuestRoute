@@ -58,6 +58,7 @@ local SECTIONS = {
 			{ "showDungeon", "Include dungeon and raid quests", "Off by default. Open-world turn-ins of a dungeon-flagged quest (for example a talk in town) still appear." },
 			{ "showRed", "Include red (too hard) quests" },
 			{ "hideLowValue", "Hide low-value steps", "Poor XP for the time. Turn-ins are never hidden." },
+			{ "parkNoXP", "No-XP pick-ups last", "Holiday, reputation and repeatable quests that give no XP go to the bottom of the route instead of leading. Class quests are not affected. /qroute noxp", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
 			{ "batch", "Objectives first, then turn-ins, then pick-ups", "Do every objective in your log, then turn everything in, then pick up the next quests, then repeat. Off turns each quest in as soon as it is done. /qroute batch", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
 			{ "legs", "Guide-style legs", "Plan hub by hub: pick up everything at a quest hub, do the area's objectives in one loop, then turn in. The current step only changes when you make progress or leave the area. /qroute legs", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
 			{ "hubFirst", "Finish town turn-ins first", "In a town or quest hub, every nearby turn-in and pick-up comes before field quests. /qroute hub", function() ns.RequestUpdate(0, true) end },

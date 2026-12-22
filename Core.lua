@@ -41,6 +41,8 @@ local DEFAULTS = {
 	legs = true,
 	-- 1.18.0: do all objectives, then turn in, then pick up, then repeat
 	batch = true,
+	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
+	parkNoXP = true,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -1213,6 +1215,12 @@ local function bindSlash()
 			print_("tip: the game's quest lines on mob tooltips are off (showQuestTrackingTooltips). Turn them on with /console showQuestTrackingTooltips 1 for the most accurate icons.")
 		end
 		ns.Tips.RefreshPlates()
+	end)
+	C.Bind("noxp", function(rest)
+		if rest ~= "status" then D().parkNoXP = onoff(rest, D().parkNoXP ~= false) end
+		say("no-XP pick-ups (holiday, reputation and repeatable quests) at the bottom", D().parkNoXP ~= false)
+		if ns.Legs then ns.Legs.Reset() end
+		ns.RequestUpdate(0, true)
 	end)
 	C.Bind("batch", function(rest)
 		if rest ~= "status" then D().batch = onoff(rest, D().batch ~= false) end
