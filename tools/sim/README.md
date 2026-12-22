@@ -17,7 +17,8 @@ lua5.1 tools/sim/sim.lua Human WARRIOR 60 150
 
 Arguments: race, class, target level, hour limit. `--trace` prints every NOW step and trip;
 `--line` prints one markdown table row; `--noflights` turns off flight paths, boats and
-portals (another continent then costs a flat 15 minutes); `--nomount` keeps run speed after 40. Races: Human, Dwarf, Gnome, NightElf, Orc, Troll,
+portals (another continent then costs a flat 15 minutes); `--nohearth` leaves the hearthstone
+unused; `--nomount` keeps run speed after 40. Races: Human, Dwarf, Gnome, NightElf, Orc, Troll,
 Scourge, Tauren.
 
 ```bash
@@ -41,6 +42,11 @@ as the addon assumes) or, when faster, learned flights, boats, zeppelins, the tr
 from the bundled travel network. A flight master is learned when a walk passes within 60
 yards of it in the zone you leave or arrive in, stored the way `Travel.LearnTaxi` stores it.
 
+The hearthstone starts bound where the race starts (Northshire Abbey, Coldridge Valley and so
+on). A trip uses it when `Travel.Suggest` routes through it, and it then has a 1 hour cooldown.
+When the NOW step carries the guide's "Set your hearth here" tip (Legs.lua), the simulated
+player binds there; the bind name is the nearest flight master's town, else the zone.
+
 When the guide has nothing in the zone, the simulated player does what a player would: heads
 for the first quest elsewhere in the log ("empty zone"), else for the zone the "Suggested:"
 line names ("zone hop"). With a full log and nothing doable it abandons and skips one quest.
@@ -52,12 +58,13 @@ line names ("zone hop"). With a full log and nothing doable it abandons and skip
 - **Stuck**: the guide had nothing at all and no zone was suggested.
 - **Empty zone / Zone hops**: how often the guide ran out of steps where you stand.
 - **Abandons**: quests left behind because the log filled up with quests that cannot be done.
-- **Flight paths / Rides / Ride h**: flight masters learned, trips by flight, boat, portal
-  (or flat continent hops with `--noflights`), and hours spent on them.
+- **Flight paths / Rides / Ride h**: flight masters learned, trips by flight, boat, portal or
+  hearth (or flat continent hops with `--noflights`), and hours spent on them.
+- **Hearths/binds**: hearthstone uses, and times the guide's set-hearth tip was followed.
 
 ## Limits
 
-Absolute hours are not realistic: the simulator has no hearthstone, deaths, vendor trips or
+Absolute hours are not realistic: the simulator has no deaths, vendor trips or
 class training, walks in straight lines (no terrain, so a walk can cross mountains or water
 the planner does not know about), and uses fixed objective counts
 (8 kills, 6 items, 4 objects). Compare runs with each other, not with real play times.

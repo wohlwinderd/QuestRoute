@@ -24,6 +24,9 @@ local Sim = {}
 -- Character setup
 ---------------------------------------------------------------------------
 -- Start NPC of each race's first quest (uiMap position comes from the bundled data).
+local START_BIND = { Human = "Northshire Abbey", Dwarf = "Coldridge Valley", Gnome = "Coldridge Valley",
+	NightElf = "Shadowglen", Orc = "Valley of Trials", Troll = "Valley of Trials", Scourge = "Deathknell",
+	Tauren = "Camp Narache" }
 local START_NPC = { Human = 823, Dwarf = 658, Gnome = 658, NightElf = 2079, Orc = 3143, Troll = 3143, Scourge = 1568, Tauren = 2981 }
 -- Classic XP needed per level (1..59), WoW: Forever uses the same curve.
 local XP_TO_LEVEL = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400,
@@ -48,6 +51,12 @@ function Sim.Reset(race, class)
 	W.Fire("PLAYER_LOGIN")
 	W.Fire("PLAYER_ENTERING_WORLD", true, false)
 	W.timers = {}
+	-- A new character's hearthstone is bound where it starts.
+	W.hearthStart = nil
+	if not flags.nohearth then
+		W.bind = START_BIND[race]
+		ns.Travel.SetHearthHere()
+	end
 end
 
 local function giveXP(n)
@@ -240,6 +249,26 @@ function Sim.LearnTaxis(inst, ax, ay, bx, by)
 	end
 end
 
+-- The guide's "Set your hearth here" tip: talk to the innkeeper. The bind name is the
+-- nearest flight master's town within 400 yd (as an inn name would be), else the zone.
+function Sim.Bind()
+	local inst, wx, wy = W.ToWorld(W.pos.mapID, W.pos.x, W.pos.y)
+	local name, bd
+	for _, t in pairs(ns.TravelNet and ns.TravelNet.taxi or {}) do
+		if t.i == inst then
+			local d = math.sqrt((t.x - wx) ^ 2 + (t.y - wy) ^ 2)
+			if d <= 400 and (not bd or d < bd) then name, bd = t.n and t.n:match("^([^,]+)") or t.n, d end
+		end
+	end
+	name = name or (W.MAPS[W.pos.mapID] and W.MAPS[W.pos.mapID][1]) or "Inn"
+	if W.bind == name then return end
+	W.bind = name
+	W.Fire("HEARTHSTONE_BOUND")
+	W.time = W.time + 15
+	Sim.stats.binds = Sim.stats.binds + 1
+	Sim.event("HEARTH set: " .. name)
+end
+
 -- Travel time from where you stand to (mapID, x, y): walking (mounted from 40, as the
 -- addon assumes), or whatever QuestRoute's own planner (Travel.Suggest: learned flights,
 -- boats, zeppelins, tram, portals) finds faster.
@@ -257,8 +286,16 @@ function Sim.MoveTo(mapID, x, y)
 		local from = ns.Data.Decorate({ mapID = W.pos.mapID, x = W.pos.x, y = W.pos.y })
 		local to = ns.Data.Decorate({ mapID = mapID, x = x, y = y })
 		local ok, sug = pcall(ns.Travel.Suggest, from, to)
+		local ok, sug = ok, sug
 		if ok and type(sug) == "table" and sug.secs and sug.mode ~= "walk" and (not walk or sug.secs < walk) then
 			secs, mode = sug.secs, sug.mode
+			for _, e in ipairs(sug.steps or {}) do
+				if e.mode == "hearth" then
+					W.hearthStart = W.time
+					Sim.stats.hearths = Sim.stats.hearths + 1
+					if mode == "walk" then mode = "hearth" end
+				end
+			end
 			if flags.trace then Sim.event(string.format("TRAVEL %s %.0fs (walk %s): %s", mode, secs,
 				walk and string.format("%.0fs", walk) or "n/a", tostring(sug.text))) end
 		end
@@ -362,7 +399,7 @@ end
 
 function Sim.Run(race, class, maxLevel, maxHours)
 	Sim.stats = { steps = 0, turnins = 0, accepts = 0, yards = 0, travelSecs = 0, workSecs = 0, questXP = 0, killXP = 0,
-		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
+		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, hearths = 0, binds = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
 	Sim.Reset(race, class)
 	local lastKey, sameCount = nil, 0
 	local limit = (maxHours or 12) * 3600
@@ -455,6 +492,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 				Sim.stats.workSecs = Sim.stats.workSecs + secs
 			end
 			if not done then Sim.stats.noop = Sim.stats.noop + 1 end
+			if s.hearthTip and not flags.nohearth then Sim.Bind() end
 		end
 		end
 		if not Sim.stats.levelAt[W.level] then Sim.stats.levelAt[W.level] = W.time end
@@ -473,8 +511,8 @@ function Sim.Summary(race, class)
 	local r = {}
 	for k, v in pairs(st.rides) do r[#r + 1] = k .. " " .. v end
 	table.sort(r)
-	lines[#lines + 1] = string.format("  flight paths learned %d; rides: %s (%.1f h)", st.taxisLearned,
-		#r > 0 and table.concat(r, ", ") or "none", st.rideSecs / 3600)
+	lines[#lines + 1] = string.format("  flight paths learned %d; rides: %s (%.1f h); hearths %d, binds %d", st.taxisLearned,
+		#r > 0 and table.concat(r, ", ") or "none", st.rideSecs / 3600, st.hearths, st.binds)
 	lines[#lines + 1] = string.format("  xp: quests %d, kills %d; no-op steps %d, loops %d, log full %d, empty-zone %d, zone hops %d, abandons %d, stuck %d",
 		st.questXP, st.killXP, st.noop, st.repeats, st.logFull, st.emptyZone, st.zoneHops, st.abandons, st.stuck)
 	local lv = {}
@@ -492,8 +530,9 @@ if not SIM_LIBRARY then
 		local function at(l) return st.levelAt[l] and string.format("%.1f", st.levelAt[l] / 3600) or "-" end
 		local nr = 0
 		for _, v in pairs(st.rides) do nr = nr + v end
-		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %s | %.0f%% | %d | %d | %.1f | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
+		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %s | %.0f%% | %d | %d | %.1f | %d/%d | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
 			at(10), at(20), at(30), at(40), 100 * st.travelSecs / math.max(1, W.time), st.taxisLearned, nr, st.rideSecs / 3600,
+			st.hearths, st.binds,
 			st.turnins, st.emptyZone, st.zoneHops, st.abandons, st.repeats + st.noop, st.stuck))
 		os.exit(0)
 	end

@@ -174,7 +174,14 @@ function GetTime() return W.time or 0 end
 function time() return math.floor(W.time or 0) + 1700000000 end
 function GetServerTime() return time() end
 function GetBindLocation() return W.bind end
-function GetItemCooldown() return 0, 0, 1 end
+-- Hearthstone (item 6948): 1 hour cooldown from W.hearthStart.
+local HEARTH_ITEM, HEARTH_CD = 6948, 3600
+local function itemCooldown(id)
+	if id == HEARTH_ITEM and W.hearthStart then return W.hearthStart, HEARTH_CD, 1 end
+	return 0, 0, 1
+end
+W.HEARTH_CD = HEARTH_CD
+function GetItemCooldown(id) return itemCooldown(id) end
 function GetSpellCooldown() return 0, 0, 1 end
 function GetZoneText() local p = W.pos; local m = p and MAPS[p.mapID]; return m and m[1] or "" end
 GetRealZoneText = GetZoneText
@@ -292,7 +299,7 @@ C_QuestLine = ns_({ GetAvailableQuestLines = function() return {} end })
 C_TaskQuest = ns_()
 C_GossipInfo = ns_({ GetAvailableQuests = function() return {} end, GetActiveQuests = function() return {} end })
 C_TaxiMap = ns_({ GetAllTaxiNodes = function() return {} end })
-C_Container = ns_({ GetItemCooldown = function() return 0, 0, 1 end, GetContainerNumSlots = function() return 0 end })
+C_Container = ns_({ GetItemCooldown = function(id) return itemCooldown(id) end, GetContainerNumSlots = function() return 0 end })
 C_Item = ns_()
 C_AddOns = ns_({ IsAddOnLoaded = function() return false end, GetAddOnMetadata = function() return nil end })
 C_SuperTrack = ns_()
