@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed: pick-ups the quest giver does not offer you.** Profession quests (for example *Wild Leather Armor*, Leatherworking) and quests that need a reputation were suggested to everyone. 238 profession and more than 300 reputation requirements are now checked against your character.
+- **Safety net.** If you talk to a quest giver and the game does not offer a quest the route sent you for, that step is dropped until the giver offers it, you level up or you log in again.
 - **Next zone.** When a zone has nothing left to do, the guide no longer stops at "No quests in this zone". It leads with the zone that pays the most XP for the travel and work (ready turn-ins, open objectives and pick-ups), marked *next zone*, and holds that plan until you arrive or your quests change. `/qroute trips off` turns it off.
 - **Long trips for little XP go last.** A pick-up whose objective and turn-in are a long way off for little XP (for example the travelling book quests) is parked at the bottom as *long trip, little XP*, never hidden. Class quests are not affected. `/qroute far off` turns it off.
 - **Batch order is off by default.** Quests are turned in along the way again, which is about 2% faster in the simulator. It is switched off once for everyone, because 1.18.0 saved it as on; turn it back on with `/qroute batch on` or in Options. When on, a turn-in or pick-up within 150 yards of you is now done on the spot instead of waiting for its phase.

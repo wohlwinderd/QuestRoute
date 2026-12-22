@@ -156,7 +156,10 @@ function UnitFactionGroup() return W.faction, W.faction end
 function UnitXP() return W.xp or 0 end
 function UnitXPMax() return W.xpMax or 400 end
 function UnitName() return "Sim" end
-function UnitGUID() return nil end
+function UnitGUID() return W.npcGUID end
+-- no professions, so quests that need one are never picked up
+function GetProfessions() return nil, nil, nil, nil, nil end
+function GetProfessionInfo() return nil end
 function UnitExists(u) return u == "player" end
 function UnitIsDeadOrGhost() return false end
 function UnitIsDead() return false end

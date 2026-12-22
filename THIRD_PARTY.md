@@ -17,7 +17,8 @@ cover data that is bundled inside QuestRoute.
 - Licence: GNU General Public License v3.0. QuestRoute is GPL-3.0 as well; the full licence
   text is in `LICENSE`.
 - What is bundled (`Data/QDB_Quest.lua`, `Data/QDB_NPC.lua`, `Data/QDB_Obj.lua`,
-  `Data/QDB_Item.lua`): a compact conversion of QuestieDB's Forever export
+  `Data/QDB_Item.lua`, and `Data/QDB_Req.lua` with profession and reputation
+  requirements from QuestieDB 1.1.15): a compact conversion of QuestieDB's Forever export
   (`tools/export-forever.lua --include-authored`: Forever quest, NPC, object and item
   databases), converted to Forever uiMap coordinates with QuestieDB's
   `support/Forever/Zones` tables, plus Forever quest XP (`xpDB-traces.lua`). Spawns are

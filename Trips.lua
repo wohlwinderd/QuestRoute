@@ -125,7 +125,7 @@ function Trips.Lead(player, route, stops, inLog)
 	-- a step of the plan still stands: not skipped, and a pick-up not taken
 	local function valid(s)
 		if s.stepType ~= "ACCEPT" then return fresh[stepKey(s)] ~= nil end
-		return not (inLog and inLog[s.questID]) and not (ns.Steps and ns.Steps.IsSkipped and ns.Steps.IsSkipped(s))
+		return not (inLog and inLog[s.questID]) and not (ns.QuestDB and ns.QuestDB.NotOffered(s.questID)) and not (ns.Steps and ns.Steps.IsSkipped and ns.Steps.IsSkipped(s))
 	end
 	local sig = signature(player, stops)
 	local trip = cache.trip

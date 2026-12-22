@@ -22,6 +22,7 @@ Data\QDB_NPC.lua
 Data\QDB_Obj.lua
 Data\QDB_Item.lua
 Data\QDB_Quest.lua
+Data\QDB_Req.lua
 Data\Forever_NPC.lua
 Data\Forever_Obj.lua
 Data\Forever_Quest.lua

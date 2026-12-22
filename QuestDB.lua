@@ -425,13 +425,82 @@ function DB.RaceMask(qid)
 	return 0
 end
 
--- Can this character pick the quest up? Used for suggested, Nearby, zone pins and
+-- Professions (skill line -> rank), re-read every few seconds. nil when the client cannot say.
+local profs, profsAt
+local function professions()
+	if not (GetProfessions and GetProfessionInfo) then return nil end
+	local now = GetTime and num(safe(GetTime)) or 0
+	if profs and now - profsAt < 5 and now >= profsAt then return profs end
+	profs, profsAt = {}, now
+	local slots = { safe(GetProfessions) } -- empty slots are nil, so count by position
+	for i = 1, 10 do
+		if slots[i] then
+			local _, _, rank, _, _, _, line = safe(GetProfessionInfo, slots[i])
+			if num(line) then profs[num(line)] = num(rank) or 1 end
+		end
+	end
+	return profs
+end
+local function standing(faction)
+	if C_Reputation and C_Reputation.GetFactionDataByID then
+		local d = safe(C_Reputation.GetFactionDataByID, faction)
+		return type(d) == "table" and num(d.currentStanding) or nil
+	end
+	if GetFactionInfoByID then
+		local _, _, _, _, _, bar = safe(GetFactionInfoByID, faction)
+		return num(bar)
+	end
+end
+-- Unreleased: profession rank and reputation the quest giver asks for (Data/QDB_Req.lua), for
+-- example Wild Leather Armor (Leatherworking). What the client cannot tell counts as met.
+function DB.RequirementsMet(qid)
+	local sk = ns.QDBSkill and ns.QDBSkill[qid]
+	if sk then
+		local p = professions()
+		if p and (p[sk[1]] or 0) < math.max(sk[2], 1) then return false, "skill" end
+	end
+	local lo, hi = ns.QDBMinRep and ns.QDBMinRep[qid], ns.QDBMaxRep and ns.QDBMaxRep[qid]
+	if lo then local v = standing(lo[1]); if v and v < lo[2] then return false, "rep" end end
+	if hi then local v = standing(hi[1]); if v and v >= hi[2] then return false, "rep" end end
+	return true
+end
+
+-- Unreleased: you talked to the giver and the game did not offer the quest, so something the
+-- data does not know is missing. Kept off the route until the giver offers it, you level or
+-- log in again. Only quests that looked available at that moment are marked, so a follow-up
+-- opened later by a turn-in is not held back.
+local notOffered = {}
+function DB.NotOffered(qid) return notOffered[qid] == true end
+function DB.ResetNotOffered(qid) if qid then notOffered[qid] = nil else wipe(notOffered) end end
+-- npc: the giver's id; offered: set of quest ids in its window. Returns how many were marked.
+function DB.NoteOffers(npc, offered, maps)
+	local F, n = ns.Forever, 0
+	if not (npc and F and F.GiversOnMap) then return 0 end
+	local level = ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel() or 1
+	for qid in pairs(offered) do notOffered[qid] = nil end
+	for _, m in ipairs(maps) do
+		for _, qid in ipairs(F.GiversOnMap(m)) do
+			local rec = not offered[qid] and not notOffered[qid] and F.Quest(qid)
+			for _, id in ipairs(rec and rec.sn or {}) do
+				if id == npc then
+					if DB.CanTake(qid, level) then notOffered[qid] = true; n = n + 1 end
+					break
+				end
+			end
+		end
+	end
+	return n
+end
+
+-- Can this character pick the quest up? offeredByGame: the client itself shows the quest as
+-- available, which settles skill, reputation and "not offered". Used for suggested, Nearby, zone pins and
 -- route accept steps, including pickups stored in the account-wide learned cache.
-function DB.CanTake(qid, level)
+function DB.CanTake(qid, level, offeredByGame)
 	qid = num(qid)
 	if not qid or qid <= 0 then return false end
 	if completed(qid) or inLog(qid) then return false end
 	if DB.IsOtherClassQuest(qid) then return false end
+	if not offeredByGame and (notOffered[qid] or not DB.RequirementsMet(qid)) then return false end
 	local minL = DB.MinLevel(qid)
 	if minL and minL > (level or 1) then return false end
 	local races = DB.RaceMask(qid)
@@ -592,4 +661,56 @@ function DB.Confidence(qid)
 	local l = ns.Learn and ns.Learn.Get(qid)
 	if l and (l.s or l.f or l.o) then return 2 end
 	return num(e[CONF]) or 1
+end
+
+-- Quest giver windows: compare what the game offers with what the route expected here.
+local function giverID()
+	local guid = UnitGUID and safe(UnitGUID, "npc")
+	if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+	local kind, id = guid:match("^(%a+)%-.-%-.-%-.-%-.-%-(%d+)%-")
+	return (kind == "Creature" or kind == "Vehicle") and tonumber(id) or nil
+end
+local function windowOffers(event)
+	local set = {}
+	if event == "GOSSIP_SHOW" then
+		local list = C_GossipInfo and C_GossipInfo.GetAvailableQuests and safe(C_GossipInfo.GetAvailableQuests)
+		if type(list) ~= "table" then return nil end
+		for _, q in ipairs(list) do
+			local id = num(q.questID)
+			if not id then return nil end
+			set[id] = true
+		end
+	else
+		local n = GetNumAvailableQuests and num(safe(GetNumAvailableQuests))
+		if not (n and GetAvailableQuestInfo) then return nil end
+		for i = 1, n do
+			local id = num((select(5, safe(GetAvailableQuestInfo, i))))
+			if not id or id <= 0 then return nil end
+			set[id] = true
+		end
+	end
+	return set
+end
+function DB.OnGiverEvent(event, a1, a2)
+	if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+		local npc, offered = giverID(), windowOffers(event)
+		local p = npc and offered and ns.Data and ns.Data.GetPlayerPos and ns.Data.GetPlayerPos()
+		if not p then return end
+		local maps = { p.mapID }
+		if p.zoneID ~= p.mapID then maps[2] = p.zoneID end
+		if DB.NoteOffers(npc, offered, maps) > 0 then
+			if ns.Legs then ns.Legs.Reset() end
+			if ns.Trips then ns.Trips.Reset() end
+			ns.RequestUpdate(0, true)
+		end
+	elseif event == "PLAYER_LEVEL_UP" then
+		DB.ResetNotOffered()
+	else -- accepted or abandoned: the giver may offer it again
+		DB.ResetNotOffered(num(a2) or num(a1) or 0)
+	end
+end
+if CreateFrame then
+	local f = CreateFrame("Frame")
+	for _, e in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "PLAYER_LEVEL_UP", "QUEST_ACCEPTED", "QUEST_REMOVED" }) do pcall(f.RegisterEvent, f, e) end
+	f:SetScript("OnEvent", function(_, ...) pcall(DB.OnGiverEvent, ...) end)
 end
