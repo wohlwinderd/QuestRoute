@@ -169,20 +169,67 @@ local function pointsFromSpec(spec)
 	return out
 end
 
+-- Unreleased: never send you to the other faction. Some quests have a quest giver or
+-- turn-in NPC per faction (for example the 79xxx book quests: one in Undercity, one in
+-- Stormwind), and some objectives spawn in several capitals. NPCs of the other faction
+-- and points inside the other faction's capitals are dropped, unless that would leave
+-- nothing (then the quest keeps its points, as before).
+local ENEMY_CAPITALS = {
+	Alliance = { [1454] = true, [1456] = true, [1458] = true }, -- Orgrimmar, Thunder Bluff, Undercity
+	Horde = { [1453] = true, [1455] = true, [1457] = true },    -- Stormwind, Ironforge, Darnassus
+}
+local ENEMY_LETTER = { Alliance = "H", Horde = "A" }
+local function myFaction()
+	if not UnitFactionGroup then return nil end
+	local ok, f = pcall(UnitFactionGroup, "player")
+	if ok and (f == "Alliance" or f == "Horde") then return f end
+	return nil
+end
+F.ENEMY_CAPITALS = ENEMY_CAPITALS
+
+function F.InEnemyCapital(mapID, faction)
+	local caps = ENEMY_CAPITALS[faction or myFaction() or ""]
+	return caps and mapID and caps[mapID] == true or false
+end
+
+function F.Friendly(list)
+	local fac = myFaction()
+	local caps = fac and ENEMY_CAPITALS[fac]
+	if not caps or type(list) ~= "table" or #list == 0 then return list end
+	local out = {}
+	for _, p in ipairs(list) do if not caps[p.mapID] then out[#out + 1] = p end end
+	if #out == 0 then return list end
+	return out
+end
+
+-- NPC spawns for a giver / finisher list, without the other faction's NPCs when a
+-- friendly or neutral one is listed too.
+local function gatherNPCs(ids)
+	local fac = myFaction()
+	local enemy = fac and ENEMY_LETTER[fac]
+	local factions = ns.QDBNPCFaction
+	if enemy and factions and ids and #ids > 1 then
+		local keep = {}
+		for _, id in ipairs(ids) do if factions[id] ~= enemy then keep[#keep + 1] = id end end
+		if #keep > 0 then ids = keep end
+	end
+	return gather(ids, F.NPCSpawns)
+end
+
 function F.StarterPoints(qid)
 	local q = F.Quest(qid)
 	if not q then return {} end
-	local out = gather(q.sn, F.NPCSpawns)
+	local out = gatherNPCs(q.sn)
 	for _, p in ipairs(gather(q.so, F.ObjectSpawns)) do out[#out + 1] = p end
-	return out
+	return F.Friendly(out)
 end
 
 function F.FinisherPoints(qid)
 	local q = F.Quest(qid)
 	if not q then return {} end
-	local out = gather(q.en, F.NPCSpawns)
+	local out = gatherNPCs(q.en)
 	for _, p in ipairs(gather(q.eo, F.ObjectSpawns)) do out[#out + 1] = p end
-	return out
+	return F.Friendly(out)
 end
 
 -- Packed / flat objective points for a quest. If objIndex is set and the
@@ -191,7 +238,7 @@ function F.ObjectivePoints(qid, objIndex)
 	local q = F.Quest(qid)
 	if not q then return {} end
 	if objIndex then
-		if q.ob and q.ob[objIndex] then return pointsFromSpec(q.ob[objIndex]) end
+		if q.ob and q.ob[objIndex] then return F.Friendly(pointsFromSpec(q.ob[objIndex])) end
 		return {}
 	end
 	local out = {}
@@ -209,7 +256,7 @@ function F.ObjectivePoints(qid, objIndex)
 	if q.te then
 		for _, p in ipairs(pts(q.te)) do out[#out + 1] = p end
 	end
-	return out
+	return F.Friendly(out)
 end
 
 -- Spawn / node / drop points for objectives that are not finished yet.
@@ -230,7 +277,7 @@ function F.IncompleteObjectivePoints(qid, objectives)
 			if q.te then
 				for _, p in ipairs(pts(q.te)) do out[#out + 1] = p end
 			end
-			return out
+			return F.Friendly(out)
 		end
 	end
 	return F.ObjectivePoints(qid)

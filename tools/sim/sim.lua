@@ -209,6 +209,12 @@ end
 ---------------------------------------------------------------------------
 -- Movement
 ---------------------------------------------------------------------------
+-- The other faction's capitals (counted, independent of the addon's own rule).
+local ENEMY_CAPITAL = {
+	Alliance = { [1454] = true, [1456] = true, [1458] = true },
+	Horde = { [1453] = true, [1455] = true, [1457] = true },
+}
+
 -- Flight masters: a node is learned when the walk passes within LEARN_YD of it (as a
 -- player stops to talk to the flight master on the way through). Stored the way
 -- Travel.LearnTaxi stores TAXIMAP_OPENED nodes: continent map and position.
@@ -314,6 +320,10 @@ function Sim.MoveTo(mapID, x, y)
 	end
 	-- Keep the most specific map at the destination (a city stays a city).
 	local m = (b_i and W.MapAt(b_i, bx, by, mapID)) or mapID
+	if ENEMY_CAPITAL[W.faction] and ENEMY_CAPITAL[W.faction][m] then
+		Sim.stats.enemyCity = Sim.stats.enemyCity + 1
+		Sim.event("ENEMY CITY: sent into " .. tostring(W.MAPS[m] and W.MAPS[m][1]))
+	end
 	local nx, ny = x, y
 	if m ~= mapID then nx, ny = W.ToMap(m, bx, by) end
 	if m ~= W.pos.mapID then Sim.stats.mapChanges = Sim.stats.mapChanges + 1 end
@@ -399,7 +409,7 @@ end
 
 function Sim.Run(race, class, maxLevel, maxHours)
 	Sim.stats = { steps = 0, turnins = 0, accepts = 0, yards = 0, travelSecs = 0, workSecs = 0, questXP = 0, killXP = 0,
-		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, hearths = 0, binds = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
+		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, hearths = 0, binds = 0, enemyCity = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
 	Sim.Reset(race, class)
 	local lastKey, sameCount = nil, 0
 	local limit = (maxHours or 12) * 3600
@@ -416,7 +426,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			-- parked steps are still steps the guide shows; use one before giving up
 			for _, st in ipairs(route) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
 			end
 		end
 		if not s then
@@ -428,7 +438,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 			QuestRouteDB.zoneFilter = zf
 			for _, st in ipairs(ns.state and ns.state.route or {}) do
 				if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-					and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
+					and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
 			end
 			if not s and #W.order >= LOG_MAX and Sim.AbandonOne(ns.state and ns.state.route or {}) then
 				abandoned = true
@@ -449,7 +459,7 @@ function Sim.Run(race, class, maxLevel, maxHours)
 				ns.Recompute()
 				for _, st in ipairs(ns.state and ns.state.route or {}) do
 					if st.mapID and st.x and (st.stepType == "ACCEPT" or st.stepType == "DO" or st.stepType == "TURNIN")
-						and st.parked ~= "logfull" and st.parked ~= "noxp" then s = st; break end
+						and st.parked ~= "logfull" and st.parked ~= "noxp" and st.parked ~= "hostile" then s = st; break end
 				end
 				if not s then
 					-- the pick-up itself, if the guide still shows nothing
@@ -513,8 +523,8 @@ function Sim.Summary(race, class)
 	table.sort(r)
 	lines[#lines + 1] = string.format("  flight paths learned %d; rides: %s (%.1f h); hearths %d, binds %d", st.taxisLearned,
 		#r > 0 and table.concat(r, ", ") or "none", st.rideSecs / 3600, st.hearths, st.binds)
-	lines[#lines + 1] = string.format("  xp: quests %d, kills %d; no-op steps %d, loops %d, log full %d, empty-zone %d, zone hops %d, abandons %d, stuck %d",
-		st.questXP, st.killXP, st.noop, st.repeats, st.logFull, st.emptyZone, st.zoneHops, st.abandons, st.stuck)
+	lines[#lines + 1] = string.format("  xp: quests %d, kills %d; no-op steps %d, loops %d, log full %d, empty-zone %d, zone hops %d, abandons %d, enemy city %d, stuck %d",
+		st.questXP, st.killXP, st.noop, st.repeats, st.logFull, st.emptyZone, st.zoneHops, st.abandons, st.enemyCity, st.stuck)
 	local lv = {}
 	for l = 2, 60 do if st.levelAt[l] then lv[#lv + 1] = string.format("%d@%.0fm", l, st.levelAt[l] / 60) end end
 	lines[#lines + 1] = "  levels: " .. table.concat(lv, " ")
@@ -530,10 +540,10 @@ if not SIM_LIBRARY then
 		local function at(l) return st.levelAt[l] and string.format("%.1f", st.levelAt[l] / 3600) or "-" end
 		local nr = 0
 		for _, v in pairs(st.rides) do nr = nr + v end
-		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %s | %.0f%% | %d | %d | %.1f | %d/%d | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
+		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %s | %.0f%% | %d | %d | %.1f | %d/%d | %d | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
 			at(10), at(20), at(30), at(40), 100 * st.travelSecs / math.max(1, W.time), st.taxisLearned, nr, st.rideSecs / 3600,
 			st.hearths, st.binds,
-			st.turnins, st.emptyZone, st.zoneHops, st.abandons, st.repeats + st.noop, st.stuck))
+			st.turnins, st.emptyZone, st.zoneHops, st.abandons, st.enemyCity, st.repeats + st.noop, st.stuck))
 		os.exit(0)
 	end
 	print(Sim.Summary(race, class))

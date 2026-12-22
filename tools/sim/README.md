@@ -48,7 +48,7 @@ When the NOW step carries the guide's "Set your hearth here" tip (Legs.lua), the
 player binds there; the bind name is the nearest flight master's town, else the zone.
 
 Parked steps are only taken when nothing else is left, and never a pick-up parked as
-"quest log full" or "no XP": a player on a leveling run skips those.
+"quest log full", "no XP" or "in an enemy city": a player on a leveling run skips those.
 
 When the guide has nothing in the zone, the simulated player does what a player would: heads
 for the first quest elsewhere in the log ("empty zone"), else for the zone the "Suggested:"
@@ -60,6 +60,7 @@ line names ("zone hop"). With a full log and nothing doable it abandons and skip
   or one you cannot take with a full log). This should be 0 or close to it.
 - **Stuck**: the guide had nothing at all and no zone was suggested.
 - **Empty zone / Zone hops**: how often the guide ran out of steps where you stand.
+- **Enemy city**: trips that ended inside the other faction's capital. Should be 0.
 - **Abandons**: quests left behind because the log filled up with quests that cannot be done.
 - **Flight paths / Rides / Ride h**: flight masters learned, trips by flight, boat, portal or
   hearth (or flat continent hops with `--noflights`), and hours spent on them.
