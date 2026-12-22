@@ -73,3 +73,23 @@ class training, walks in straight lines (no terrain, so a walk can cross mountai
 the planner does not know about), and uses fixed objective counts
 (8 kills, 6 items, 4 objects). Compare runs with each other, not with real play times.
 Skyborne (Zephras Isle) has no start position yet.
+
+## Tuning (`tune.py`)
+
+```bash
+python3 tools/sim/tune.py --hours 150 --jobs 4
+python3 tools/sim/tune.py --only LEG_RADIUS --needscale 0.6
+```
+
+A Forge-style search over QuestRoute's routing settings: Legs tunables (`Legs.T`) and
+QuestRouteDB options, set per run with `--set=KEY=VALUE` (`--set=db.routeBand=3` for an
+option). It tries one setting at a time (coordinate descent) and keeps a value only when the
+mean hours to 60 over all races drops by at least 0.5%, at least 5 of 8 races get faster, no
+race enters an enemy capital and loops do not grow. `--needscale` multiplies the simulated
+kill / item / object counts; check a winner at 0.6 and 1.5 before changing a default.
+
+First search (December 2026, 150 h cap): of 21 candidate values, only `LEG_RADIUS=900` passed
+(118.9 h to 117.0 h), and it did not hold up: 0.6% slower at `--needscale 0.6` and 1.4% slower
+at 1.5. The shipped defaults stayed. `routeBand`, `ANCHOR_CAP` and `ABOVE_DO=3` changed
+nothing in these runs (legs mode does not read the band). Differences under about 2% between
+two runs are within what small route changes cause, so treat them as noise.

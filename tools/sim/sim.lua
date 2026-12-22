@@ -7,9 +7,13 @@
 -- the addon's own XP scaling; objective work time uses XP.WorkSecs; kills give mob XP.
 -- The result is a timeline and a summary a change to the routing can be judged by.
 local args = { ... }
-local flags = {}
+local flags, sets = {}, {}
 for i = #args, 1, -1 do
-	if args[i]:match("^%-%-") then flags[args[i]:sub(3)] = true; table.remove(args, i) end
+	local a = args[i]
+	local k, v = a:match("^%-%-set=([%w_%.]+)=(.+)$")
+	if k then sets[#sets + 1] = { k, tonumber(v) or (v == "true" and true) or (v == "false" and false) or v }; table.remove(args, i)
+	elseif a:match("^%-%-needscale=") then flags.needscale = tonumber(a:match("=(.+)$")); table.remove(args, i)
+	elseif a:match("^%-%-") then flags[a:sub(3)] = true; table.remove(args, i) end
 end
 W_ROOT = W_ROOT or "."
 local W, ns = dofile(W_ROOT .. "/tools/sim/load.lua")
@@ -51,6 +55,13 @@ function Sim.Reset(race, class)
 	W.Fire("PLAYER_LOGIN")
 	W.Fire("PLAYER_ENTERING_WORLD", true, false)
 	W.timers = {}
+	-- --set=KEY=VALUE: a Legs tunable (Legs.T) or, as db.KEY, a QuestRouteDB setting
+	for _, kv in ipairs(sets) do
+		local k, v = kv[1], kv[2]
+		if k:match("^db%.") then QuestRouteDB[k:sub(4)] = v
+		elseif ns.Legs.T[k] ~= nil then ns.Legs.T[k] = v
+		else error("unknown --set key " .. k) end
+	end
 	-- A new character's hearthstone is bound where it starts.
 	W.hearthStart = nil
 	if not flags.nohearth then
@@ -96,6 +107,7 @@ local function objectivesFor(qid)
 	if q.te and #q.te > 0 then out[#out + 1] = { kind = "event", name = "Explore the area" } end
 	for _, o in ipairs(out) do
 		o.need, o.have, o.type = NEED[o.kind], 0, o.kind
+		if flags.needscale and o.kind ~= "event" then o.need = math.max(1, math.floor(o.need * flags.needscale + 0.5)) end
 		if o.kind == "monster" then o.text = o.name .. " slain: 0/" .. o.need
 		elseif o.kind == "event" then o.text = o.name
 		else o.text = o.name .. ": 0/" .. o.need end
