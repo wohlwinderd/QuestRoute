@@ -15,15 +15,17 @@ From the addon folder (needs Lua 5.1, for example `apt-get install lua5.1`):
 lua5.1 tools/sim/sim.lua Human WARRIOR 60 150
 ```
 
-Arguments: race, class, target level, hour limit. `--trace` prints every NOW step;
-`--line` prints one markdown table row. Races: Human, Dwarf, Gnome, NightElf, Orc, Troll,
+Arguments: race, class, target level, hour limit. `--trace` prints every NOW step and trip;
+`--line` prints one markdown table row; `--noflights` turns off flight paths, boats and
+portals (another continent then costs a flat 15 minutes); `--nomount` keeps run speed after 40. Races: Human, Dwarf, Gnome, NightElf, Orc, Troll,
 Scourge, Tauren.
 
 ```bash
 tools/sim/judge.sh 60 150
+tools/sim/judge.sh 60 150 --noflights
 ```
 
-runs every race and prints a markdown table.
+runs every race and prints a markdown table (extra flags go to every run).
 
 ## What it does
 
@@ -31,9 +33,13 @@ runs every race and prints a markdown table.
   timers and inert frames. Map geometry is the client's own (`data/maps.lua`, generated from
   wago.tools DB2 `UiMap` and `UiMapAssignment` for build 1.60.1.70862 by `gen_maps.py`).
 - `load.lua` loads every file in `QuestRoute.toc` in order, as the game would.
-- `sim.lua` loops: `ns.Recompute()`, take the first unparked step, walk there in a straight
-  line at 7 yd/s, then accept, work the objectives (time from `XP.WorkSecs`'s per-unit
+- `sim.lua` loops: `ns.Recompute()`, take the first unparked step and travel there, then accept, work the objectives (time from `XP.WorkSecs`'s per-unit
   rates, kill XP for kill and loot objectives) or turn in (quest XP through `XP.Scale`).
+
+Travel uses QuestRoute's own planner, `Travel.Suggest`: walking (run speed, mounted from 40
+as the addon assumes) or, when faster, learned flights, boats, zeppelins, the tram and portals
+from the bundled travel network. A flight master is learned when a walk passes within 60
+yards of it in the zone you leave or arrive in, stored the way `Travel.LearnTaxi` stores it.
 
 When the guide has nothing in the zone, the simulated player does what a player would: heads
 for the first quest elsewhere in the log ("empty zone"), else for the zone the "Suggested:"
@@ -46,10 +52,13 @@ line names ("zone hop"). With a full log and nothing doable it abandons and skip
 - **Stuck**: the guide had nothing at all and no zone was suggested.
 - **Empty zone / Zone hops**: how often the guide ran out of steps where you stand.
 - **Abandons**: quests left behind because the log filled up with quests that cannot be done.
+- **Flight paths / Rides / Ride h**: flight masters learned, trips by flight, boat, portal
+  (or flat continent hops with `--noflights`), and hours spent on them.
 
 ## Limits
 
-Absolute hours are not realistic: the simulator has no flight paths, mounts, deaths, vendor
-trips or class training, walks in straight lines (no terrain), and uses fixed objective counts
+Absolute hours are not realistic: the simulator has no hearthstone, deaths, vendor trips or
+class training, walks in straight lines (no terrain, so a walk can cross mountains or water
+the planner does not know about), and uses fixed objective counts
 (8 kills, 6 items, 4 objects). Compare runs with each other, not with real play times.
 Skyborne (Zephras Isle) has no start position yet.

@@ -200,16 +200,80 @@ end
 ---------------------------------------------------------------------------
 -- Movement
 ---------------------------------------------------------------------------
+-- Flight masters: a node is learned when the walk passes within LEARN_YD of it (as a
+-- player stops to talk to the flight master on the way through). Stored the way
+-- Travel.LearnTaxi stores TAXIMAP_OPENED nodes: continent map and position.
+local LEARN_YD = 60
+local CONT = { [0] = 1415, [1] = 1414 }
+local function segDist(px, py, ax, ay, bx, by)
+	local dx, dy = bx - ax, by - ay
+	local L = dx * dx + dy * dy
+	local t = L > 0 and math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) or 0
+	local cx, cy = ax + t * dx, ay + t * dy
+	return math.sqrt((px - cx) ^ 2 + (py - cy) ^ 2)
+end
+
+local function zoneAt(inst, wx, wy)
+	local m = W.MapAt(inst, wx, wy)
+	return m and ns.Data.ZoneOf(m) or m
+end
+
+function Sim.LearnTaxis(inst, ax, ay, bx, by)
+	if flags.noflights then return end
+	-- straight lines cross mountains: only a flight master in the zone you leave or
+	-- arrive in counts as passed
+	local za, zb = zoneAt(inst, ax, ay), zoneAt(inst, bx or ax, by or ay)
+	QuestRouteCharDB = QuestRouteCharDB or {}
+	QuestRouteCharDB.taxi = QuestRouteCharDB.taxi or {}
+	local known = QuestRouteCharDB.taxi
+	for id, t in pairs(ns.TravelNet and ns.TravelNet.taxi or {}) do
+		if not known[id] and t.i == inst and (not t.f or t.f == W.faction) and CONT[t.i]
+			and segDist(t.x, t.y, ax, ay, bx or ax, by or ay) <= LEARN_YD then
+			local zt = zoneAt(t.i, t.x, t.y)
+			if zt == za or zt == zb then
+				local mx, my = W.ToMap(CONT[t.i], t.x, t.y)
+				known[id] = { name = t.n, mapID = CONT[t.i], x = mx, y = my }
+				Sim.stats.taxisLearned = Sim.stats.taxisLearned + 1
+				Sim.event("FLIGHT PATH learned: " .. tostring(t.n))
+			end
+		end
+	end
+end
+
+-- Travel time from where you stand to (mapID, x, y): walking (mounted from 40, as the
+-- addon assumes), or whatever QuestRoute's own planner (Travel.Suggest: learned flights,
+-- boats, zeppelins, tram, portals) finds faster.
 function Sim.MoveTo(mapID, x, y)
 	local a_i, ax, ay = W.ToWorld(W.pos.mapID, W.pos.x, W.pos.y)
 	local b_i, bx, by = W.ToWorld(mapID, x, y)
-	local secs, yd = 0, 0
+	local speed = flags.nomount and RUN or ns.Travel.WalkSpeed()
+	local walk, yd
 	if a_i and b_i and a_i == b_i then
 		yd = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
-		secs = yd / RUN
-	else
-		secs = OTHER_INST
+		walk = yd / speed
+	end
+	local secs, mode = walk, "walk"
+	if not flags.noflights and (not walk or walk > 60) then
+		local from = ns.Data.Decorate({ mapID = W.pos.mapID, x = W.pos.x, y = W.pos.y })
+		local to = ns.Data.Decorate({ mapID = mapID, x = x, y = y })
+		local ok, sug = pcall(ns.Travel.Suggest, from, to)
+		if ok and type(sug) == "table" and sug.secs and sug.mode ~= "walk" and (not walk or sug.secs < walk) then
+			secs, mode = sug.secs, sug.mode
+			if flags.trace then Sim.event(string.format("TRAVEL %s %.0fs (walk %s): %s", mode, secs,
+				walk and string.format("%.0fs", walk) or "n/a", tostring(sug.text))) end
+		end
+	end
+	if not secs then
+		secs, mode = OTHER_INST, "hop"
 		Sim.stats.continentHops = Sim.stats.continentHops + 1
+	end
+	if mode == "walk" then
+		Sim.stats.yards = Sim.stats.yards + yd
+		Sim.LearnTaxis(a_i, ax, ay, bx, by)
+	else
+		Sim.stats.rides[mode] = (Sim.stats.rides[mode] or 0) + 1
+		Sim.stats.rideSecs = Sim.stats.rideSecs + secs
+		if b_i then Sim.LearnTaxis(b_i, bx, by) end
 	end
 	-- Keep the most specific map at the destination (a city stays a city).
 	local m = (b_i and W.MapAt(b_i, bx, by, mapID)) or mapID
@@ -217,7 +281,6 @@ function Sim.MoveTo(mapID, x, y)
 	if m ~= mapID then nx, ny = W.ToMap(m, bx, by) end
 	if m ~= W.pos.mapID then Sim.stats.mapChanges = Sim.stats.mapChanges + 1 end
 	W.pos = { mapID = m, x = nx, y = ny }
-	Sim.stats.yards = Sim.stats.yards + yd
 	Sim.stats.travelSecs = Sim.stats.travelSecs + secs
 	return secs
 end
@@ -299,7 +362,7 @@ end
 
 function Sim.Run(race, class, maxLevel, maxHours)
 	Sim.stats = { steps = 0, turnins = 0, accepts = 0, yards = 0, travelSecs = 0, workSecs = 0, questXP = 0, killXP = 0,
-		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
+		continentHops = 0, mapChanges = 0, stuck = 0, emptyZone = 0, zoneHops = 0, abandons = 0, taxisLearned = 0, rides = {}, rideSecs = 0, noop = 0, logFull = 0, repeats = 0, levelAt = {} }
 	Sim.Reset(race, class)
 	local lastKey, sameCount = nil, 0
 	local limit = (maxHours or 12) * 3600
@@ -407,6 +470,11 @@ function Sim.Summary(race, class)
 	lines[#lines + 1] = string.format("  steps %d, accepted %d, turned in %d, in log %d", st.steps, st.accepts, st.turnins, #W.order)
 	lines[#lines + 1] = string.format("  travel %.0f yd (%.1f h), work %.1f h, continent hops %d, map changes %d",
 		st.yards, st.travelSecs / 3600, st.workSecs / 3600, st.continentHops, st.mapChanges)
+	local r = {}
+	for k, v in pairs(st.rides) do r[#r + 1] = k .. " " .. v end
+	table.sort(r)
+	lines[#lines + 1] = string.format("  flight paths learned %d; rides: %s (%.1f h)", st.taxisLearned,
+		#r > 0 and table.concat(r, ", ") or "none", st.rideSecs / 3600)
 	lines[#lines + 1] = string.format("  xp: quests %d, kills %d; no-op steps %d, loops %d, log full %d, empty-zone %d, zone hops %d, abandons %d, stuck %d",
 		st.questXP, st.killXP, st.noop, st.repeats, st.logFull, st.emptyZone, st.zoneHops, st.abandons, st.stuck)
 	local lv = {}
@@ -422,9 +490,11 @@ if not SIM_LIBRARY then
 	if flags.line then
 		local st = Sim.stats
 		local function at(l) return st.levelAt[l] and string.format("%.1f", st.levelAt[l] / 3600) or "-" end
-		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %.0f%% | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
-			at(10), at(20), at(30), 100 * st.travelSecs / math.max(1, W.time), st.turnins, st.emptyZone, st.zoneHops,
-			st.abandons, st.repeats + st.noop, st.stuck))
+		local nr = 0
+		for _, v in pairs(st.rides) do nr = nr + v end
+		print(string.format("| %s %s | %d | %.1f | %s | %s | %s | %s | %.0f%% | %d | %d | %.1f | %d | %d | %d | %d | %d | %d |", race, class, W.level, W.time / 3600,
+			at(10), at(20), at(30), at(40), 100 * st.travelSecs / math.max(1, W.time), st.taxisLearned, nr, st.rideSecs / 3600,
+			st.turnins, st.emptyZone, st.zoneHops, st.abandons, st.repeats + st.noop, st.stuck))
 		os.exit(0)
 	end
 	print(Sim.Summary(race, class))
