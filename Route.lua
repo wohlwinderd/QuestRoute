@@ -1341,6 +1341,7 @@ local LOOP = {
 	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
 	CROSS_ZONE_YD = 2500, -- a turn-in this close counts for the hub even over a zone border
 	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
+	NEAR_FIRST_YD = 150, -- an area within AREA_YD of you is done first when that adds at most this
 	FINISH = "hub",    -- the loop ends at the hub you hand most quests in at ("start", "open": tests)
 	LATE_READY = false, -- true: a hub with only ready turn-ins waits for the end of the loop (tested: longer)
 	TURN_YD = 60,      -- start a loop at its nearer end when that costs at most this much more
@@ -1777,6 +1778,23 @@ function Route.Plan(player, stops, opts)
 					for _, h in ipairs(fedHubs) do insertHub(cur, rev, h) end
 					if tourValid(rev) and tourCost(cur, rev) <= tourCost(cur, seq) + LOOP.TURN_YD then seq = rev end
 				end
+			end
+			-- an area right next to you is done now, not left for the end of the loop, when that
+			-- costs about the same (Mulgore: Kyle's Gone Missing in the village came last)
+			if hasPos and #seq >= 2 and not (seq[1].isArea and dist(cur, seq[1]) <= LOOP.AREA_YD) then
+				local base = tourCost(cur, seq)
+				local bestSeq, bestC
+				for i = 2, #seq do
+					if seq[i].isArea and dist(cur, seq[i]) <= LOOP.AREA_YD then
+						local cand = { seq[i] }
+						for k, x in ipairs(seq) do if k ~= i then cand[#cand + 1] = x end end
+						if tourValid(cand) then
+							local c = tourCost(cur, cand)
+							if c <= base + LOOP.NEAR_FIRST_YD and (not bestC or c < bestC) then bestSeq, bestC = cand, c end
+						end
+					end
+				end
+				if bestSeq then seq = bestSeq end
 			end
 		end
 	else
