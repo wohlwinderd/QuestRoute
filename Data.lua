@@ -1050,9 +1050,23 @@ local function cityPair(a, b)
 	return (ha and Data.SameZone(ha, b)) or (hb and Data.SameZone(hb, a)) or false
 end
 
+-- Inside a dungeon, raid or battleground.
+function Data.InInstance()
+	if not IsInInstance then return false end
+	local inside, kind = safe(IsInInstance)
+	return inside and kind ~= "none" and true or false
+end
+
 function Data.InCurrentZone(s, player)
 	if not s then return false end
 	local pz = player and player.zoneID
+	-- An instance has no map we know, or none at all: only the quests filed under its name
+	-- belong here, not the whole log.
+	if Data.InInstance() and not (pz and ns.Zones and ns.Zones.ForMap and ns.Zones.ForMap(pz)) then
+		local sz, zt = Data.StepZoneID(s, player), Data.PlayerZoneText(player)
+		if pz and sz and sz == pz then return true end
+		return zt and s.header and s.header:lower() == zt:lower() or false
+	end
 	if not pz then return true end -- don't hide anything if we don't know where the player is
 	-- 1.7.11: same when the client can't (yet) tell us what that map is, or it is a
 	-- continent / world map (seen briefly after a login or character switch)

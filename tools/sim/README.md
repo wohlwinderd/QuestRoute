@@ -111,6 +111,12 @@ step or target that changes while walking to it, and getting stuck. No lines und
 line means nothing was found. `--noui` leaves the windows out, `--trace` prints every step,
 `--now` runs the route search at once instead of a few milliseconds per frame.
 
+`--chaos` adds a player who misbehaves: wanders, flies across, hops zones, abandons, skips and
+restores, takes quests from anywhere, reloads, levels at odd moments. `--dungeons` leaves mid-zone
+for a dungeon and comes back one or two levels higher, sometimes five to eight. Each act has its
+own check, for example that a grey quest never sits above a worthwhile one and that nothing from
+outside shows inside the dungeon.
+
 ## One zone, quests already in the log (`zones.lua`)
 
 ```bash

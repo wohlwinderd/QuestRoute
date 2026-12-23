@@ -1315,6 +1315,7 @@ local SOURCE_TAG = { learned = " |cff999999(learned)|r", forever = " |cff999999(
 local PARKED_TEXT = {
 	gather = "|cffaaaaaagather separately|r", logfull = "|cffaaaaaaquest log full|r",
 	hostile = "|cffff6666in an enemy city|r", away = "|cffaaaaaaother zone|r",
+	low = "|cffaaaaaabelow your level|r",
 	far = "|cffaaaaaalong trip, little XP|r", noxp = "|cffaaaaaano XP (event / repeatable)|r",
 }
 local TAG_TEXT = { dungeon = "|cffff9933[Dungeon]|r", raid = "|cffff6633[Raid]|r", group = "|cffffcc33[Group]|r", elite = "|cffffcc33[Elite]|r" }
@@ -2792,6 +2793,8 @@ function UI.Refresh(forceScroll, keepScroll)
 			footer = "Quests hidden: expand your quest log headers"
 		elseif (st.quests and #st.quests == 0) then
 			footer = "Quest log is empty."
+		elseif QuestRouteDB.zoneFilter ~= false and ns.Data.InInstance() then
+			footer = "No steps in here. Your route is back when you leave."
 		elseif QuestRouteDB.zoneFilter ~= false then
 			footer = "No quests in this zone"
 		else
@@ -2812,7 +2815,7 @@ function UI.Refresh(forceScroll, keepScroll)
 	-- and the plain suggestion when there is nothing to do here.
 	local sugLine
 	if ns.Zones and ns.Zones.AdviceLine then sugLine = ns.Zones.AdviceLine() end
-	if not sugLine and (nRoute + nUnknown) == 0 and ns.Zones and ns.Zones.Line then sugLine = ns.Zones.Line() end
+	if not sugLine and (nRoute + nUnknown) == 0 and ns.Zones and ns.Zones.Line and not ns.Data.InInstance() then sugLine = ns.Zones.Line() end
 	if sugLine == "" then sugLine = nil end
 	if sugLine and (nRoute + nUnknown) > 0 then
 		footer = joinSuggested(footer, sugLine)

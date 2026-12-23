@@ -2,7 +2,10 @@
 -- every update. The character follows the NOW step, takes the quests PICK UP HERE lists where
 -- it turns in, and when the zone is done goes to the zone most of its log is for, else to a
 -- quest giver on the map, else to the suggested zone.
---   luajit tools/sim/play.lua RACE CLASS [maxLevel] [--seed=N] [--trace] [--noui] [--now]
+--   luajit tools/sim/play.lua RACE CLASS [maxLevel] [--seed=N] [--trace] [--noui] [--now] [--chaos] [--dungeons]
+-- --dungeons: now and then leaves mid-zone and comes back one or two levels higher, sometimes five to eight.
+-- --chaos: a player who wanders, abandons, skips, hoards, hops zones, reloads and levels at
+-- odd moments; every act is followed by its own check.
 -- Prints one line per kind of problem with a count and the first examples.
 SIM_LIBRARY = true
 local opt, pos = { seed = 1 }, {}
@@ -66,6 +69,8 @@ local function update()
 	local seen, open = {}, false
 	for i, s in ipairs(st.route) do
 		if s.stepType == "ACCEPT" then problem("pick-up in the route", name(s)) end
+		if ns.Steps.IsSkipped(s) then problem("skipped step in the route", name(s)) end
+		if s.x and (s.x ~= s.x or s.y ~= s.y) then problem("step with a broken position", name(s)) end
 		if seen[key(s)] then problem("step listed twice", name(s)) end
 		seen[key(s)] = true
 		local q = W.log[s.questID]
@@ -73,10 +78,19 @@ local function update()
 		elseif (s.stepType == "TURNIN") ~= (q.complete and true or false) then problem("wrong kind of step", name(s)) end
 		if s.parked then open = open or s elseif open and not s.selectFirst then problem("parked step above an open one", name(open) .. " above " .. name(s)); open = false end
 	end
+	local low
+	for _, s in ipairs(st.route) do
+		if s.stepType == "DO" and not s.selectFirst and not (ns.QuestDB.IsMyClassQuest(s.questID, s.header)) then
+			local c = ns.XP.Colour(s.level, nil, s.questID)
+			if c == "grey" then low = low or s
+			elseif low and not s.parked then problem("grey quest above a worthwhile one", string.format("%s (%d) above %s (%d)", name(low), low.level or 0, name(s), s.level or 0)); break end
+		end
+	end
 	local box = {}
 	for _, s in ipairs(st.pickups or {}) do
 		if box[s.questID] then problem("box lists a quest twice", name(s)) end
 		box[s.questID] = true
+		if ns.Steps.IsSkipped(s) then problem("box lists a skipped quest", name(s)) end
 		if W.log[s.questID] or W.done[s.questID] then problem("box lists a quest you have or did", name(s))
 		elseif not ns.QuestDB.CanTake(s.questID, W.level) then problem("box lists a quest you cannot take", name(s)) end
 	end
@@ -86,7 +100,7 @@ local function update()
 	for _, id in ipairs(W.order) do
 		local q = W.log[id]
 		local k = (q.complete and "TURNIN:" or "DO:") .. id
-		if not seen[k] and not seen["Q" .. id] and not ns.XP.IsInstanceQuest(id) and not ns.QuestDB.IsPvP(id) then
+		if not seen[k] and not seen["Q" .. id] and not ns.Steps.IsSkipped({ stepType = q.complete and "TURNIN" or "DO", questID = id }) and not ns.XP.IsInstanceQuest(id) and not ns.QuestDB.IsPvP(id) then
 			for _, p in ipairs(q.complete and F.FinisherPoints(id) or F.IncompleteObjectivePoints(id, st.quests and (function() for _, x in ipairs(st.quests) do if x.questID == id then return x.objectives end end end)() or {})) do
 				if here(p) then problem("quest doable here is missing", k .. " " .. tostring(q.title)); break end
 			end
@@ -134,11 +148,153 @@ local function takeBox()
 	return n
 end
 
+---------------------------------------------------------------------------
+-- Chaos
+---------------------------------------------------------------------------
+local rng = opt.seed * 7919 + 13
+local function rnd(n) rng = (rng * 16807) % 2147483647; return rng % n + 1 end
+local acts, did = {}, {}
+local function drop(id)
+	W.log[id] = nil
+	for i, x in ipairs(W.order) do if x == id then table.remove(W.order, i); break end end
+	W.RebuildRows(); W.Fire("QUEST_REMOVED", id)
+end
+local function first() local st = update(); if worker then frames(200); st = update() end; return st and st.route[1], st end
+local function inRoute(k) for _, s in ipairs(ns.state.route) do if key(s) == k then return s end end end
+local allGivers
+local function randomQuest()
+	if not allGivers then
+		allGivers = {}
+		for m in pairs(W.MAPS) do for _, q in ipairs(F.GiversOnMap(m) or {}) do allGivers[#allGivers + 1] = q end end
+		table.sort(allGivers)
+	end
+	for _ = 1, 200 do
+		local q = allGivers[rnd(#allGivers)]
+		if q and not W.log[q] and ns.QuestDB.CanTake(q, W.level) and ns.PickupLevelOK((F.Quest(q) or {}).l) then return q end
+	end
+end
+acts[#acts + 1] = { "wander", function() W.pos = { mapID = W.pos.mapID, x = rnd(90) / 100 + 0.04, y = rnd(90) / 100 + 0.04 }; first() end }
+acts[#acts + 1] = { "hop to another zone", function()
+	local q = randomQuest(); local p = q and F.StarterPoints(q)[1]
+	if p and not F.InEnemyCapital(p.mapID) then W.pos = { mapID = p.mapID, x = p.x, y = p.y }; W.Fire("ZONE_CHANGED_NEW_AREA"); first() end
+end }
+acts[#acts + 1] = { "take a quest from anywhere", function()
+	local q = #W.order < 20 and randomQuest()
+	if q and Sim.Accept(q) then
+		first(); local shown
+		for _, l in ipairs({ ns.state.route, ns.state.unknown or {} }) do for _, s in ipairs(l) do if s.questID == q then shown = true end end end
+		if shown then did.shown = (did.shown or 0) + 1 end
+	end
+end }
+acts[#acts + 1] = { "abandon", function()
+	local id = W.order[rnd(math.max(#W.order, 1))]
+	if id then drop(id); first(); for _, s in ipairs(ns.state.route) do if s.questID == id then problem("abandoned quest still in the route", name(s)) end end end
+end }
+acts[#acts + 1] = { "abandon the current quest", function() local s = first(); if s then drop(s.questID); first() end end }
+acts[#acts + 1] = { "skip and undo", function()
+	local s = first(); if not s then return end
+	local k, title = key(s), name(s)
+	ns.Steps.Skip(); first()
+	if inRoute(k) then problem("skip did nothing", title) end
+	if rnd(3) > 1 then
+		ns.Steps.UnskipLast(true); local _, st = first()
+		if not inRoute(k) then problem("undo skip did not bring it back", title)
+		else local c = ns.Steps.GetCurrent(); if key(c) ~= k then problem("undo skip: another step is current", title .. " but " .. name(c)) end end
+		ns.Steps.FollowRoute()
+	end
+end }
+acts[#acts + 1] = { "restore all skipped", function() ns.Steps.UnskipAll(); first(); if ns.Steps.NumSkipped() > 0 then problem("restore all left some", "") end end }
+acts[#acts + 1] = { "pick another step", function()
+	local _, st = first(); local s = st and st.route[rnd(math.max(#st.route, 1))]
+	if s then local k = key(s); ns.Steps.Select(s); first(); local c = ns.Steps.GetCurrent(); if inRoute(k) and key(c) ~= k then problem("picked step not kept", name(s) .. " but " .. name(c)) end; ns.Steps.FollowRoute() end
+end }
+acts[#acts + 1] = { "half progress", function()
+	local id = W.order[rnd(math.max(#W.order, 1))]; local q = id and W.log[id]
+	for _, o in ipairs(q and q.objectives or {}) do if o.have < o.need - 1 then o.have = o.have + 1; o.text = o.text:gsub("%d+/", o.have .. "/", 1) end end
+	W.Fire("QUEST_LOG_UPDATE"); first()
+end }
+acts[#acts + 1] = { "finish a quest elsewhere", function()
+	local id = W.order[rnd(math.max(#W.order, 1))]; local q = id and W.log[id]
+	if q then for _, o in ipairs(q.objectives) do o.have = o.need; o.text = o.text:gsub("%d+/", o.have .. "/", 1) end; q.complete = true; W.Fire("QUEST_LOG_UPDATE"); first() end
+end }
+acts[#acts + 1] = { "reload", function()
+	local a, _, before = first(), nil, ns.Steps.NumSkipped(); local k, t = key(a), name(a)
+	ns.Loop.Reset(); W.Fire("ADDON_LOADED", "QuestRoute"); W.Fire("PLAYER_LOGIN"); W.Fire("PLAYER_ENTERING_WORLD", false, true)
+	local b = first()
+	if ns.Steps.NumSkipped() ~= before then problem("reload lost skipped steps", before .. " -> " .. ns.Steps.NumSkipped()) end
+	if a and not b then problem("route empty after a reload", t) end
+end }
+acts[#acts + 1] = { "level up", function() if W.level < maxLevel - 1 then W.level = W.level + 1; W.Fire("PLAYER_LEVEL_UP", W.level); first() end end }
+acts[#acts + 1] = { "position unknown for a moment", function()
+	local a, p = first(), W.pos; local n = #ns.state.route
+	W.pos = { mapID = p.mapID }; first(); W.pos = p; first()
+	if #ns.state.route ~= n then problem("route changed after the position came back", n .. " -> " .. #ns.state.route .. " steps") end
+end }
+acts[#acts + 1] = { "change difficulty", function() ns.Zones.Cycle(); first() end }
+acts[#acts + 1] = { "stand still", function()
+	local a, _ = first(); local k, order1 = key(a), {}
+	for i, s in ipairs(ns.state.route) do order1[i] = key(s) end
+	for _ = 1, 4 do W.time = W.time + 5; first()
+		if key(ns.state.route[1]) ~= k then problem("next step changed while standing still", name(a) .. " -> " .. name(ns.state.route[1])); break end
+	end
+	local moved; for i, s in ipairs(ns.state.route) do if order1[i] ~= key(s) then moved = true end end
+	if moved then problem("order changed while standing still", name(a)) end
+end }
+acts[#acts + 1] = { "fly across", function()
+	local q = randomQuest(); local p = q and F.StarterPoints(q)[1]; if not p then return end
+	local i, ax, ay = W.ToWorld(W.pos.mapID, W.pos.x, W.pos.y); local j, bx, by = W.ToWorld(p.mapID, p.x, p.y)
+	if i and i == j then for t = 1, 6 do local wx, wy = ax + (bx - ax) * t / 6, ay + (by - ay) * t / 6; local m = W.MapAt(i, wx, wy); if m then local x, y = W.ToMap(m, wx, wy); W.pos = { mapID = m, x = x, y = y }; W.time = W.time + 10; update() end end; first() end
+end }
+-- Off to a dungeon in the middle of a zone, back at the same spot one or two levels higher (now
+-- and then more) with the same log: grey quests must not lead, the box must not offer quests now
+-- too low, and the zone advice has to fit the new level.
+local function colour(s) return ns.XP.Colour(s.level, nil, s.questID) end
+local function dungeonTrip(levels)
+	first()
+	local back, had = W.pos, {}
+	for _, s in ipairs(ns.state.route) do had[s.questID] = s end
+	-- inside: no map, or one the client has no data for
+	local inside, zoneText = IsInInstance, GetZoneText
+	IsInInstance = function() return true, "party" end; GetZoneText = function() return "The Deadmines" end
+	W.pos = rnd(2) == 1 and { mapID = 291, x = 0.5, y = 0.5 } or { mapID = 291 }
+	W.Fire("ZONE_CHANGED_NEW_AREA"); first()
+	for _, s in ipairs(ns.state.route) do if s.header ~= "The Deadmines" then problem("inside a dungeon: a quest from outside is in the route", name(s)); break end end
+	if ns.Zones.AdviceLine() then problem("inside a dungeon: zone advice", ns.Zones.AdviceLine()) end
+	for _ = 1, levels do if W.level < maxLevel - 1 then W.level = W.level + 1; W.time = W.time + 3600; W.Fire("PLAYER_LEVEL_UP", W.level); first() end end
+	IsInInstance, GetZoneText = inside, zoneText
+	W.pos = back; W.Fire("ZONE_CHANGED_NEW_AREA")
+	local s, st = first()
+	did.trips = (did.trips or 0) + 1
+	local now, better, grey = {}, nil, 0
+	for _, x in ipairs(st.route) do
+		now[x.questID] = true
+		if x.stepType == "DO" and not x.parked then if colour(x) ~= "grey" then better = better or x end end
+		if x.stepType == "DO" and colour(x) == "grey" then grey = grey + 1 end
+	end
+	if grey > 0 then did.greyTrips = (did.greyTrips or 0) + 1 end
+	for id, x in pairs(had) do if W.log[id] and not now[id] then problem("quest lost from the route after a dungeon trip", name(x)) end end
+	if s and s.stepType == "DO" and colour(s) == "grey" and better then problem("back from a dungeon: a grey quest leads", string.format("%s (%d) before %s (%d)", name(s), s.level or 0, name(better), better.level or 0)) end
+	for _, x in ipairs(st.pickups or {}) do if (x.level or 0) < W.level - 3 and not x.classQuest then problem("back from a dungeon: box offers a low quest", name(x) .. " (" .. tostring(x.level) .. ")") end end
+	local z, line = ns.Zones.ForMap(W.pos.mapID), ns.Zones.AdviceLine()
+	if z and z.max and W.level > z.max then
+		if not line then problem("back from a dungeon: no advice in an outlevelled zone", z.name .. " " .. z.min .. "-" .. z.max) else did.moved = (did.moved or 0) + 1 end
+	end
+end
+acts[#acts + 1] = { "dungeon trip", function() dungeonTrip(rnd(4) == 1 and 4 + rnd(4) or rnd(2)) end }
+local function chaos()
+	local a = acts[rnd(#acts)]
+	did[a[1]] = (did[a[1]] or 0) + 1
+	local ok, e = pcall(a[2])
+	if not ok then problem("Lua error", a[1] .. ": " .. tostring(e)) end
+end
+
 local bad, idle, tried, steps, lastKey, same = {}, 0, {}, 0, nil, 0
 local flips = 0
 while W.level < maxLevel and steps < 6000 do
 	steps = steps + 1
 	W.time = W.time + 2
+	if opt.chaos and rnd(6) == 1 then chaos() end
+	if opt.dungeons and rnd(25) == 1 then local ok, e = pcall(dungeonTrip, rnd(4) == 1 and 4 + rnd(4) or rnd(2)); if not ok then problem("Lua error", "dungeon trip: " .. tostring(e)) end end
 	local st = update()
 	if worker then frames(200); st = update() end
 	if not st then break end
@@ -205,4 +361,11 @@ table.sort(order)
 for _, k in ipairs(order) do
 	print(string.format("  %5d x %s", found[k].n, k))
 	for _, e in ipairs(found[k].ex) do print("            " .. e) end
+end
+if did.trips then print(string.format("  %d dungeon trips: %d with grey quests in the log, %d back in an outlevelled zone", did.trips, did.greyTrips or 0, did.moved or 0)) end
+if opt.chaos then
+	did.trips, did.greyTrips, did.moved = nil, nil, nil
+	local t, n = {}, 0
+	for k, v in pairs(did) do if k ~= "shown" then t[#t + 1] = k .. " " .. v; n = n + v end end
+	table.sort(t); print("  chaos: " .. n .. " acts: " .. table.concat(t, ", "))
 end

@@ -563,6 +563,7 @@ Zones.ADVICE_SECS = 300
 local advice = { t = -1e9, key = nil, line = nil }
 function Zones.ResetAdvice() advice.t, advice.key, advice.line = -1e9, nil, nil end
 function Zones.AdviceLine(force)
+	if ns.Data and ns.Data.InInstance and ns.Data.InInstance() then return nil end
 	local now = (GetTime and num(safe(GetTime))) or 0
 	local lvl = Zones.PlayerLevel()
 	local mid = Zones.PlayerMap()

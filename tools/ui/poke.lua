@@ -163,6 +163,14 @@ base(); situation("abandon the current quest", function() local s = state(); W.l
 base(); situation("no position", function() W.pos = { mapID = 1436 } end)
 base(); situation("unknown map", function() W.pos = { mapID = 999999, x = 0.5, y = 0.5 } end)
 base(); situation("continent map", function() W.pos = { mapID = 1415, x = 0.5, y = 0.5 } end)
+base()
+local entrance = W.pos
+local function inside() IsInInstance = function() return true, "party" end; W.pos = { mapID = 291 }; V.Fire("ZONE_CHANGED_NEW_AREA") end
+try("in a dungeon", inside); settle("in a dungeon")
+if #ns.state.route > 0 then note("the route goes on inside a dungeon") end
+IsInInstance = nil; W.pos = entrance; try("out of the dungeon", V.Fire, "ZONE_CHANGED_NEW_AREA"); settle("out of the dungeon")
+if #ns.state.route == 0 then note("the route is not back after a dungeon") end
+situation("buttons in a dungeon", inside); IsInInstance = nil
 base(); situation("other zone", function() W.pos = { mapID = 1413, x = 0.5, y = 0.5 }; V.Fire("ZONE_CHANGED_NEW_AREA") end)
 base(); situation("level up", function() W.level = 13; V.Fire("PLAYER_LEVEL_UP", 13) end)
 base(); situation("level 60", function() W.level = 60; W.xpMax = 0; V.Fire("PLAYER_LEVEL_UP", 60) end)

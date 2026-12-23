@@ -25,6 +25,7 @@ local T = {
 	MAX_VISITS = 48,   -- visits planned at once
 	RETRY_SECS = 20,   -- after leaving the plan's path, at most one new plan per this many seconds
 	STRAY_YD = 150,    -- walking this much away from the plan counts as leaving it
+	JUMP_YD = 300,     -- this much farther all at once: you flew, used the hearth or left a dungeon
 }
 Loop.T = T
 
@@ -386,6 +387,15 @@ local function needsGroup(s)
 	return k == "group" or k == "elite" or k == "dungeon" or k == "raid"
 end
 
+-- Objectives you have outlevelled (grey: a tenth of the XP) wait below the ones worth doing.
+-- Turn-ins stay in the route, and class quests are for their reward, not the XP.
+local function outlevelled(s)
+	if s.stepType ~= "DO" or not (s.level and s.level > 0) or not (ns.XP and ns.XP.Colour) then return false end
+	if ns.XP.Colour(s.level, nil, s.questID) ~= "grey" then return false end
+	local DB = ns.QuestDB
+	return not (DB and DB.IsMyClassQuest and DB.IsMyClassQuest(s.questID, s.header))
+end
+
 local function park(player, stops)
 	local level = ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel() or 0
 	local sel = ns.Select and ns.Select.GetQuestID and ns.Select.GetQuestID() or nil
@@ -395,9 +405,18 @@ local function park(player, stops)
 		if sel and s.questID == sel and not lead then
 			lead, s.selectFirst = s, true
 		else
-			s.parked = ns.Route.ParkReason(s, level) or (needsGroup(s) and "group") or nil
+			s.parked = ns.Route.ParkReason(s, level) or (needsGroup(s) and "group")
+				or (outlevelled(s) and "low") or nil
 			if s.parked then parked[#parked + 1] = s else go[#go + 1] = s end
 		end
+	end
+	-- nothing better to do here: plan them like any other quest
+	if #go == 0 and not lead then
+		local rest = {}
+		for _, s in ipairs(parked) do
+			if s.parked == "low" then s.parked = nil; go[#go + 1] = s else rest[#rest + 1] = s end
+		end
+		parked = rest
 	end
 	return go, parked, lead
 end
@@ -492,7 +511,13 @@ function Loop.Build(player, stops)
 	end
 	local order
 	local changed = not (old and kept.sig == sig)
-	local strayed = not changed and oldCost > kept.low + T.STRAY_YD and t - kept.at >= T.RETRY_SECS
+	-- Off the plan: at once after a jump (flight, hearth, out of a dungeon), after a while when
+	-- walking away from it, and never while you are getting closer.
+	local strayed = false
+	if not changed and oldCost > kept.low + T.STRAY_YD then
+		local was = kept.cost or oldCost
+		strayed = oldCost > was + T.JUMP_YD or (oldCost > was - 1 and t - kept.at >= T.RETRY_SECS)
+	end
 	if not changed and oldCost < kept.low then kept.low = oldCost end
 	if changed or strayed then
 		local best = old and snapshot(old, oldCost)
@@ -519,8 +544,9 @@ function Loop.Build(player, stops)
 			end
 		end
 	end
+	kept.cost = pathCost(start, order)
 	kept.aim, kept.aimKey = order[1] and order[1].at, order[1] and order[1].key
-	Loop.last = { visits = #visits, yards = pathCost(start, order) }
+	Loop.last = { visits = #visits, yards = kept.cost }
 
 	local placed, prev = {}, from
 	for _, v in ipairs(order) do
