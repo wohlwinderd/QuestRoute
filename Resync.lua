@@ -294,7 +294,9 @@ end
 --   * parked steps stay at the end;
 --   * Route.HonorPrereqs runs last so a quest never comes before its prerequisite.
 -- Relative order is otherwise kept. The watch list is read once per call.
-local function watchedQuestSet(route)
+local watchedQuestSet
+function Resync.WatchedQuestSet(route) return watchedQuestSet(route) end
+watchedQuestSet = function(route)
 	local set, n = {}, 0
 	local O = ns.Objectives
 	if O and O.WatchedSet and C_QuestLog and C_QuestLog.GetNumQuestWatches and C_QuestLog.GetQuestIDForQuestWatchIndex then
@@ -369,5 +371,183 @@ function Resync.WatchedFirst(player, route)
 		if out[i] ~= route[i] then changed = true; break end
 	end
 	if changed and ns.Route and ns.Route.HonorPrereqs then ns.Route.HonorPrereqs(out) end
+	return out, changed
+end
+
+-- 6. Finish the batch before turning in (1.17.3, reworked in 1.17.4).
+-- When a quest completes out in the field, its turn-in used to jump to the front
+-- and send you back to the hub while other work in the zone was still open.
+-- 1.17.3 moved such a turn-in behind the last open objective (DO), but:
+--   * pick-ups (ACCEPT) did not count as open work, so a turn-in could sit in
+--     front of, or between, pick-ups that belong to the same field batch;
+--   * pick-ups standing at the turn-in hub (Freewind Post) were left where the
+--     planner put them, so the route could visit the hub for a pick-up, leave
+--     for a field objective, and come back to the same hub to turn in;
+--   * the steps were not planned again, so an order built around the turn-in
+--     stayed as it was.
+-- 1.17.4: while open field work in your zone is left (objectives, and pick-ups
+-- that are not at the turn-in hub), a ready turn-in in your zone that is not
+-- right next to you waits, together with the pick-ups at its hub. The field work
+-- is planned again from where you stand; then the hub batch (those pick-ups and
+-- the turn-ins) follows, planned from the end of the field work, so the hub is
+-- visited once, at the end.
+-- When you are already at the hub (a ready turn-in within BATCH_NEAR_YD), the
+-- hub batch comes first instead, kept together, and the field work follows.
+-- A turn-in is not batched when:
+--   * you selected that quest yourself (selectFirst),
+--   * it is a class-first step (class quests lead, 1.7.13).
+-- With no ready turn-in in your zone, or no open field work, nothing changes.
+-- A turn-in that another step needs first is put back before that step by
+-- HonorPrereqs. Steps outside your zone keep their places after your zone's
+-- steps; parked steps stay at the bottom. Returns route, changed.
+Resync.BATCH_NEAR_YD = 60
+Resync.BATCH_HUB_YD = 120 -- pick-ups this close to a ready turn-in belong to its hub
+Resync.BATCH_HUB_AREA_YD = 250 -- a ready turn-in this close: you are at its hub, hub steps may lead
+
+local function batchNearHub(player, route)
+	if not (player and (player.wx or player.x) and route and #route >= 2) then return route, false end
+	if db().batchTurnIns == false then return route, false end
+	local Data = ns.Data
+	local pz = player.zoneID or (player.mapID and Data and Data.ZoneOf and Data.ZoneOf(player.mapID)) or player.mapID
+	local function isLocal(s)
+		if not pz then return true end
+		local sz = stepPhysicalZone(s)
+		if not sz or sz == pz then return true end
+		if Data and Data.SameZone and Data.SameZone(sz, pz) then return true end
+		return false
+	end
+	local lastDO
+	for i, s in ipairs(route) do
+		if not s.parked and s.stepType == "DO" and isLocal(s) then lastDO = i end
+	end
+	if not lastDO or lastDO < 2 then return route, false end
+	local sel
+	if ns.Select and ns.Select.GetQuestID then local ok, v = pcall(ns.Select.GetQuestID); if ok then sel = v end end
+	local keep, deferred = {}, {}
+	for i, s in ipairs(route) do
+		local defer = false
+		if i < lastDO and s.stepType == "TURNIN" and not s.parked and not s.selectFirst
+			and not (sel and s.questID == sel) and isLocal(s)
+			-- class-first steps keep their lead (1.7.13 rule)
+			and not s.classFirst then
+			-- a turn-in that another step needs first is put back just before that
+			-- step by HonorPrereqs below (only as far forward as that step)
+			local d = dist(player, s)
+			if d > Resync.BATCH_NEAR_YD then defer = true end
+		end
+		if defer then deferred[#deferred + 1] = s else keep[#keep + 1] = s end
+	end
+	if #deferred == 0 then return route, false end
+	local at
+	for i, s in ipairs(keep) do
+		if not s.parked and s.stepType == "DO" and isLocal(s) then at = i end
+	end
+	local out = {}
+	for i, s in ipairs(keep) do
+		out[#out + 1] = s
+		if i == at then for _, t in ipairs(deferred) do out[#out + 1] = t end end
+	end
+	if ns.Route and ns.Route.HonorPrereqs then ns.Route.HonorPrereqs(out) end
+	local changed = false
+	for i = 1, #out do if out[i] ~= route[i] then changed = true; break end end
+	return out, changed
+end
+
+function Resync.BatchTurnIns(player, route)
+	if not (player and (player.wx or player.x) and route and #route >= 2) then return route, false end
+	if db().batchTurnIns == false then return route, false end
+	local Data = ns.Data
+	local pz = player.zoneID or (player.mapID and Data and Data.ZoneOf and Data.ZoneOf(player.mapID)) or player.mapID
+	local function isLocal(s)
+		if not pz then return true end
+		local sz = stepPhysicalZone(s)
+		if not sz or sz == pz then return true end
+		if Data and Data.SameZone and Data.SameZone(sz, pz) then return true end
+		return false
+	end
+	local sel
+	if ns.Select and ns.Select.GetQuestID then local ok, v = pcall(ns.Select.GetQuestID); if ok then sel = v end end
+	local function batchableTurnIn(s)
+		return not s.parked and not s.selectFirst and s.stepType == "TURNIN"
+			and not (sel and s.questID == sel) and isLocal(s) and not s.classFirst
+	end
+
+	local hubTurns, atHub = {}, false
+	for _, s in ipairs(route) do
+		if batchableTurnIn(s) then
+			hubTurns[#hubTurns + 1] = s
+			if dist(player, s) <= Resync.BATCH_HUB_AREA_YD then atHub = true end
+		end
+	end
+	if #hubTurns == 0 then return route, false end
+	-- Near the hub (a ready turn-in within 250 yd): keep the 1.17.3 rule, which
+	-- leaves a hub visit you are already on alone.
+	if atHub then return batchNearHub(player, route) end
+
+	local function hubPickup(s)
+		if s.parked or s.selectFirst or s.stepType ~= "ACCEPT" or not isLocal(s) or s.classFirst then return false end
+		for _, t in ipairs(hubTurns) do
+			if dist(t, s) <= Resync.BATCH_HUB_YD then return true end
+		end
+		return false
+	end
+	local function isField(s)
+		if s.parked or s.selectFirst or not isLocal(s) then return false end
+		if s.stepType == "DO" then return true end
+		if s.stepType == "ACCEPT" then return not hubPickup(s) end
+		return false
+	end
+
+	local anyField = false
+	for _, s in ipairs(route) do if isField(s) then anyField = true; break end end
+	if not anyField then return route, false end
+
+	local pinned, lead, field, hub, remote, parked = {}, {}, {}, {}, {}, {}
+	local watched = watchedQuestSet(route)
+	for _, s in ipairs(route) do
+		if s.parked then
+			parked[#parked + 1] = s
+		elseif s.selectFirst then
+			pinned[#pinned + 1] = s
+		elseif batchableTurnIn(s) or hubPickup(s) then
+			hub[#hub + 1] = s
+		elseif isLocal(s) then
+			if s.classFirst then lead[#lead + 1] = s else field[#field + 1] = s end
+		else
+			remote[#remote + 1] = s
+		end
+	end
+
+	-- Keep the planner's own order inside each part (it already avoids crossings
+	-- and keeps places together); only the parts are arranged. Tracked quests keep
+	-- their lead inside the field part and inside the hub batch (1.17.1).
+	local function watchedFirst(list)
+		local w, u = {}, {}
+		for _, s in ipairs(list) do
+			if s.questID and watched[s.questID] then w[#w + 1] = s else u[#u + 1] = s end
+		end
+		for _, s in ipairs(u) do w[#w + 1] = s end
+		return w
+	end
+	field, hub = watchedFirst(field), watchedFirst(hub)
+	local planned = {}
+	for _, s in ipairs(lead) do planned[#planned + 1] = s end
+	if atHub then
+		-- standing at the hub: finish everything there first, together
+		for _, s in ipairs(hub) do planned[#planned + 1] = s end
+		for _, s in ipairs(field) do planned[#planned + 1] = s end
+	else
+		-- field work first; the hub batch (pick-ups there + turn-ins) after it
+		for _, s in ipairs(field) do planned[#planned + 1] = s end
+		for _, s in ipairs(hub) do planned[#planned + 1] = s end
+	end
+
+	local out = {}
+	local function add(list) for _, s in ipairs(list) do out[#out + 1] = s end end
+	add(pinned); add(planned); add(remote); add(parked)
+	if #out ~= #route then return route, false end
+	if ns.Route and ns.Route.HonorPrereqs then ns.Route.HonorPrereqs(out) end
+	local changed = false
+	for i = 1, #out do if out[i] ~= route[i] then changed = true; break end end
 	return out, changed
 end

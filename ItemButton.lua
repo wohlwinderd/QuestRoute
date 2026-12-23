@@ -202,7 +202,7 @@ function Item.ApplySkin()
 		pcall(btn.SetBackdrop, btn, {
 			bgFile = (s.backdrop and s.backdrop.bgFile) or "Interface\\Buttons\\WHITE8x8",
 			edgeFile = (s.backdrop and s.backdrop.edgeFile) or "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 8, edgeSize = s.flat and (s.backdrop.edgeSize or 1) or 12, -- a flat skin has a thin line, not border art
+			tile = true, tileSize = 8, edgeSize = 12,
 			insets = { left = 2, right = 2, top = 2, bottom = 2 },
 		})
 		if btn.SetBackdropColor and s.bg then
@@ -212,15 +212,8 @@ function Item.ApplySkin()
 			pcall(btn.SetBackdropBorderColor, btn, s.border[1] or 0.5, s.border[2] or 0.5, s.border[3] or 0.5, 1)
 		end
 	end
-	if btn.count and ns.UI and ns.UI.IsModern then
-		if ns.UI.IsModern() then
-			pcall(ns.UI.ApplyFontTo, btn.count, "Small")
-			btn.count._modern = true
-		elseif btn.count._modern then
-			ns.UI.ForgetFont(btn.count)
-			btn.count:SetFontObject(NumberFontNormal)
-			btn.count._modern = nil
-		end
+	if btn.count and ns.UI and ns.UI.ApplyFontTo then
+		pcall(ns.UI.ApplyFontTo, btn.count, "Small")
 	end
 end
 

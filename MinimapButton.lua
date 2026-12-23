@@ -141,7 +141,7 @@ local function itemLabel(kind)
 end
 MB.ItemLabel = itemLabel
 
-local THEMES = ns.UI.THEME_ORDER
+local THEMES = { "native", "class", "blue", "dark", "horde", "parchment" }
 
 local function refreshMenuLabels()
 	if not menuItems then return end
@@ -234,8 +234,7 @@ local function makeMenu()
 	menu:SetFrameStrata("DIALOG")
 	menu:SetSize(210, 10)
 	menu:SetClampedToScreen(true)
-	local function classic()
-		if not menu.SetBackdrop then return end
+	if menu.SetBackdrop then
 		menu:SetBackdrop({
 			bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -245,7 +244,6 @@ local function makeMenu()
 		menu:SetBackdropColor(0, 0, 0, 0.92)
 		menu:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
 	end
-	classic()
 	menuItems = {}
 	local kinds = { "options", "commands", "tutorial", "skipped", "arrow", "corpse", "minilines", "zone", "dungeon", "selectfirst", "itembutton", "lock", "resetsize", "resetpos", "theme", "hide" }
 	local y, rowH = -6, 18
@@ -280,7 +278,6 @@ local function makeMenu()
 		self:Hide()
 	end)
 	menu:Hide()
-	ns.Skin.Window(menu, classic)
 	return menu
 end
 

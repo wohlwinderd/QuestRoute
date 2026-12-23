@@ -315,8 +315,22 @@ local function completed(qid)
 	end
 	return completedSet()[qid] == true
 end
+-- PvP quests (battleground and Darkspear Islands quests, Field of Honor; flagged by the generator)
+-- are left out of pick-ups, zone suggestions and the route.
+function DB.IsPvP(qid)
+	local f = qid and ns.Forever and ns.Forever.Quest(qid)
+	return f and f.pv == 1 or false
+end
+DB.IsDone = completed -- turned in by this character (server flags, the completed list, this session)
 function DB.MarkTurnedIn(qid) qid = num(qid); if qid then turnedIn[qid] = true; if doneSet then doneSet[qid] = true end end end
 function DB.ResetCompleted() doneSet = nil end
+-- 1.20.0: how many quests the server says this character has turned in (the setup check).
+function DB.CompletedCount()
+	local n = 0
+	for _ in pairs(completedSet()) do n = n + 1 end
+	for id in pairs(turnedIn) do if not doneSet[id] then n = n + 1 end end
+	return n
+end
 local function inLog(qid)
 	if not (C_QuestLog and C_QuestLog.GetLogIndexForQuestID) then return false end
 	local i = num(safe(C_QuestLog.GetLogIndexForQuestID, qid))

@@ -97,8 +97,7 @@ function Sim.Reset(race, class)
 	-- --set=KEY=VALUE: a Legs tunable (Legs.T) or, as db.KEY, a QuestRouteDB setting
 	for _, kv in ipairs(sets) do
 		local k, v = kv[1], kv[2]
-		if k == "batchnear" then ns.Route.BATCH_NEAR = v
-		elseif k:match("^far%.") then ns.Route.FAR[k:sub(5)] = v; ns.Route.ResetFar()
+		if k:match("^far%.") then ns.Route.FAR[k:sub(5)] = v; ns.Route.ResetFar()
 		elseif k:match("^trip%.") and ns.Trips then ns.Trips.T[k:sub(6)] = v
 		elseif k:match("^db%.") then QuestRouteDB[k:sub(4)] = v
 		elseif ns.Legs.T[k] ~= nil then ns.Legs.T[k] = v

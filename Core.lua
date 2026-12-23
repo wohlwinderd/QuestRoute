@@ -39,16 +39,16 @@ local DEFAULTS = {
 	difficulty = "relaxed",
 	-- 1.14.0: guide-style committed legs
 	legs = true,
-	-- 1.18.0: do all objectives, then turn in, then pick up, then repeat
-	-- Unreleased: off by default (slower in the simulator)
-	batch = false,
-	-- Unreleased: no-XP pick-ups (events, reputation turn-ins) go to the bottom
+	-- 1.21.0: no-XP pick-ups (events, reputation turn-ins) go to the bottom
 	parkNoXP = true,
-	-- Unreleased: lead with the best trip when the zone is done; far pick-ups for little XP last
+	-- 1.21.0: lead with the best trip when the zone is done; far pick-ups for little XP last
 	parkFar = true,
-	-- Unreleased: the route is the quests in your log in this zone (Loop.lua). No pick-ups, no
+	-- 1.21.0: the route is the quests in your log in this zone (Loop.lua). No pick-ups, no
 	-- next zone, unless turned on.
 	acceptSteps = false, trips = false,
+	-- 1.20.0: the PICK UP HERE box: from your level minus this up to a top set by Difficulty
+	-- (Relaxed: your level, Normal: +1, Challenging: +2); pickupMaxAbove overrides the top
+	pickupSuggest = true, pickupBelow = 3,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -296,6 +296,17 @@ function ns.Recompute()
 			end
 			unknown = keptU
 		end
+		-- PvP quests (battlegrounds, Darkspear Islands, Field of Honor) are never routed
+		if ns.QuestDB and ns.QuestDB.IsPvP then
+			local function noPvP(list)
+				local kept = {}
+				for _, st_ in ipairs(list) do
+					if ns.QuestDB.IsPvP(st_.questID) then dungeonHidden = dungeonHidden + 1 else kept[#kept + 1] = st_ end
+				end
+				return kept
+			end
+			stops, unknown = noPvP(stops), noPvP(unknown)
+		end
 		pipe.dungeonHidden, pipe.afterDungeonLoc, pipe.afterDungeonUnk = dungeonHidden, #stops, #unknown
 		if keepID then
 			stops = restoreKept(stops, preDungeonStops)
@@ -402,14 +413,12 @@ function ns.Recompute()
 				local r4 = ns.Resync.WatchedFirst(player, route)
 				if r4 then route = r4 end
 			end
-		end
-		-- 1.18.0: objectives, then turn-ins, then pick-ups, then repeat (last word on order)
-		if not useLoop and QuestRouteDB.batch ~= false and ns.Route and ns.Route.Batch then
-			local rb, changed = ns.Route.Batch(player, route)
-			if changed then
-				route = rb
-				local _, t3 = ns.Route.Annotate(player, route)
-				total = t3 or total
+			-- 1.17.4: ready turn-ins that are not near you wait for the open objectives here.
+			local r5, bChg = ns.Resync.BatchTurnIns(player, route)
+			if bChg then
+				route = r5
+				local _, t5 = ns.Route.Annotate(player, route)
+				total = t5 or total
 			end
 		end
 		-- nothing left to do in this zone: lead with the best trip to another one
@@ -428,7 +437,29 @@ function ns.Recompute()
 			secs = secs + (s.secs or 0)
 			if s.stepType == "TURNIN" or (s.stepType == "DO") then xp = xp + (s.xp or 0) end
 		end
-		ns.state = { player = player, quests = quests, inLog = inLog, _zoneOffers = cachedZoneOffers,
+		local pickups
+		if useLoop and QuestRouteDB.pickupSuggest ~= false then
+			pickups = ns.HubPickups(player, inLog)
+			-- a pick-up that is already a route step (nothing in your log here, so the route
+			-- leads with this hub's pick-ups) is not listed a second time
+			local routed = {}
+			for _, s in ipairs(route or {}) do
+				if s.stepType == "ACCEPT" and s.questID then routed[s.questID] = true end
+			end
+			if next(routed) then
+				local kept = {}
+				for _, s in ipairs(pickups) do if not routed[s.questID] then kept[#kept + 1] = s end end
+				pickups = kept
+			end
+			local maxN = tonumber(QuestRouteDB.pickupMax) or 6
+			for i = #pickups, maxN + 1, -1 do pickups[i] = nil end
+			-- reaching a quest hub: check the zone advice again
+			local before = ns.state and ns.state.pickups
+			if #pickups > 0 and not (before and #before > 0) and ns.Zones and ns.Zones.AdviceLine then
+				pcall(ns.Zones.AdviceLine, true)
+			end
+		end
+		ns.state = { player = player, quests = quests, inLog = inLog, _zoneOffers = cachedZoneOffers, pickups = pickups,
 			route = route, unknown = unknown, skipped = skipped, total = total,
 			secs = secs, xp = xp, lowHidden = lowHidden, dungeonHidden = dungeonHidden, zoneHidden = zoneHidden, time = lastRun,
 			pipeline = pipe }
@@ -487,6 +518,60 @@ function ns.ResetPlans()
 	if ns.Loop then ns.Loop.Reset() end
 end
 
+-- 1.20.0: quests to pick up at the hub you stand in (quest givers within PICKUP_HUB_YD),
+-- from your level minus pickupBelow up to the Difficulty's top (Relaxed: your level, Normal: +1,
+-- Challenging: +2; class quests always up to +2, as in Route.IsClassFirst). Class quests first, then
+-- the ones closest to your level, then the nearest. Suggestions only: a quest joins the
+-- route when you accept it. Reuses Discover.Candidates (completed, in-log, prerequisites,
+-- class, race, faction, skipped and dungeon rules).
+local PICKUP_HUB_YD = 150
+ns.PICKUP_HUB_YD = PICKUP_HUB_YD
+ns.PICKUP_ABOVE = { relaxed = 0, normal = 1, challenging = 2 }
+function ns.PickupAbove()
+	local o = tonumber(QuestRouteDB and QuestRouteDB.pickupMaxAbove)
+	if o then return o end
+	local d = ns.Zones and ns.Zones.GetDifficulty and ns.Zones.GetDifficulty() or "relaxed"
+	return ns.PICKUP_ABOVE[d] or 0
+end
+function ns.PickupLevelOK(ql, lvl, classQuest)
+	if not (ql and ql > 0) then return true end
+	lvl = lvl or (ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel()) or 1
+	local below = tonumber(QuestRouteDB and QuestRouteDB.pickupBelow) or 3
+	local above = ns.PickupAbove()
+	if classQuest and above < 2 then above = 2 end
+	return ql >= lvl - below and ql <= lvl + above
+end
+function ns.HubPickups(player, inLog)
+	local out = {}
+	if not (player and ns.Discover and ns.Discover.Candidates) then return out end
+	local lvl = (ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel()) or 1
+	local ok, list = pcall(ns.Discover.Candidates, player, inLog, { limitYards = PICKUP_HUB_YD })
+	if not ok or type(list) ~= "table" then return out end
+	local DB = ns.QuestDB
+	for _, c in ipairs(list) do
+		local isClass = DB and DB.IsMyClassQuest and DB.IsMyClassQuest(c.questID) or nil
+		if c.point and ns.PickupLevelOK(c.level, lvl, isClass) then
+			local s = Data.Decorate({ mapID = c.point.mapID, x = c.point.x, y = c.point.y })
+			s.stepType, s.questID, s.title = "ACCEPT", c.questID, c.title
+			s.objText, s.objectives, s.level, s.colour, s.source = "Accept", {}, c.level, c.colour, c.source
+			s.dist = c.dist
+			s.classQuest = isClass
+			if ns.XP and ns.XP.Classify then
+				local okK, k = pcall(ns.XP.Classify, c.questID)
+				if okK and (k == "elite" or k == "group") then s.groupKind = k end
+			end
+			out[#out + 1] = s
+		end
+	end
+	table.sort(out, function(a, b)
+		if (a.classQuest and 1 or 0) ~= (b.classQuest and 1 or 0) then return a.classQuest and true or false end
+		local da, db_ = math.abs((a.level or lvl) - lvl), math.abs((b.level or lvl) - lvl)
+		if da ~= db_ then return da < db_ end
+		return (a.dist or 1e9) < (b.dist or 1e9)
+	end)
+	return out
+end
+
 -- Everything QuestRoute remembers only for the current session.
 function ns.ResetSession()
 	ns.ResetPlans()
@@ -502,6 +587,39 @@ end
 
 -- Extra re-reads after login: quest POIs, map data and the completed list can arrive late.
 ns.SETTLE = { 3, 6, 12 }
+-- 1.20.0: the setup check. Once per character (and on /qroute rescan) read the quests the
+-- server says this character already turned in, so a character that quested before
+-- QuestRoute was installed is never sent to those quests or to ones whose prerequisites
+-- are missing. The list itself is read live by QuestDB; this only reports what was found.
+ns.HISTORY_CHECK_SECS = 8
+function ns.HistoryCheck(manual)
+	local DB = ns.QuestDB
+	if not (DB and DB.CompletedCount) then return end
+	if DB.ResetCompleted then DB.ResetCompleted() end
+	if ns.Zones and ns.Zones.InvalidateSuggest then ns.Zones.InvalidateSuggest() end
+	local n = DB.CompletedCount()
+	local lvl = tonumber(UnitLevel and UnitLevel("player")) or 1
+	QuestRouteCharDB = QuestRouteCharDB or {}
+	QuestRouteCharDB.history = { count = n, level = lvl, at = time and time() or 0 }
+	if n == 0 and lvl > 5 then
+		print_("|cffffd200Setup:|r the server returned no completed quests for this character. " ..
+			"Quests you already did may be suggested again; type |cffffffff/qroute rescan|r in a minute to try again.")
+	elseif n > 0 or manual then
+		print_(("|cffffd200Setup:|r found %d quest%s this character already turned in; " ..
+			"they and quests with missing prerequisites won't be suggested."):format(n, n == 1 and "" or "s"))
+	end
+	ns.RequestUpdate(0.1, true)
+end
+local function scheduleHistoryCheck()
+	QuestRouteCharDB = QuestRouteCharDB or {}
+	local h = QuestRouteCharDB.history
+	-- first run on this character, or the last read came back empty
+	if type(h) == "table" and (tonumber(h.count) or 0) > 0 then return end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(ns.HISTORY_CHECK_SECS, function() pcall(ns.HistoryCheck, false) end)
+	end
+end
+
 function ns.SettleAfterLogin()
 	if not (C_Timer and C_Timer.After) then return end
 	for _, t in ipairs(ns.SETTLE) do
@@ -616,12 +734,12 @@ local function applyDefaults()
 		local qr = QuestRouteDB.objTracker ~= "blizzard"
 		QuestRouteDB.objList, QuestRouteDB.hideBlizzTracker = qr, qr
 	end
-	-- 1.18.0 saved batch = true for everyone: turn it off once, then keep the player's choice.
+	-- The Modern theme of a test build is gone: its players get the default look.
+	if QuestRouteDB.theme == "modern" then QuestRouteDB.theme = "native" end
 	-- Earlier versions saved pick-up steps as on: off once, then the player's choice is kept.
 	if not QuestRouteDB.logOnlyOnce then
 		QuestRouteDB.acceptSteps, QuestRouteDB.trips, QuestRouteDB.logOnlyOnce = false, false, true
 	end
-	if not QuestRouteDB.batchOffOnce then QuestRouteDB.batch, QuestRouteDB.batchOffOnce = false, true end
 	for k, v in pairs(DEFAULTS) do if QuestRouteDB[k] == nil then QuestRouteDB[k] = v end end
 	-- 1.5: the old default theme was "blue". First time we see a 1.4 saved var, switch it
 	-- to class colours. A player who later picks "blue" keeps it (uiVersion is already set).
@@ -807,6 +925,7 @@ local function onEvent(self, event, arg1, arg2)
 		end
 		ns.RequestUpdate(1.0, true)
 		ns.SettleAfterLogin()
+		scheduleHistoryCheck()
 		return
 	end
 	if event == "UNIT_QUEST_LOG_CHANGED" and arg1 ~= "player" then return end
@@ -847,6 +966,7 @@ local function onEvent(self, event, arg1, arg2)
 		local qid = tonumber(arg1)
 		if qid then
 			if ns.QuestDB.MarkTurnedIn then ns.QuestDB.MarkTurnedIn(qid) end
+			if ns.Zones and ns.Zones.InvalidateSuggest then ns.Zones.InvalidateSuggest() end
 			if Data.ForgetLogQuest then Data.ForgetLogQuest(qid) end
 			Steps.AddHistory({ stepType = "TURNIN", title = titleFor(qid), questID = qid }, "done")
 			Steps.PruneSkipped(qid)
@@ -883,9 +1003,13 @@ local function onEvent(self, event, arg1, arg2)
 		end
 		return
 	end
-	if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" or event == "QUEST_POI_UPDATE" then
+	-- 1.20.0: QUEST_POI_UPDATE is the game's map markers arriving (often a moment after you
+	-- accept a quest): rebuild even when no count changed, or a new quest keeps its first,
+	-- unknown or Forever-data location until something else happens.
+	if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
 		if ns.OnQuestProgressEvent and not ns.OnQuestProgressEvent() then return end
 	end
+	if event == "QUEST_POI_UPDATE" then ns.RequestUpdate(1.0); return end
 	ns.RequestUpdate(0.3)
 end
 ev:SetScript("OnEvent", onEvent)
@@ -1039,7 +1163,7 @@ local function bindSlash()
 		elseif which == "turnin" or which == "turn-in" then D().autoTurnIn = onoff(v, D().autoTurnIn); say("auto-turn-in", D().autoTurnIn)
 		elseif which == "off" then D().autoAccept, D().autoTurnIn = false, false; print_("auto accept and turn-in: off")
 		elseif which == "on" then D().autoAccept, D().autoTurnIn = true, true; print_("auto accept and turn-in: on (hold " .. D().bypassKey .. " to skip)")
-		else print_("usage: /qroute auto accept|turnin on|off  (or /qroute auto on|off)") end
+		else print_("usage: /qroute auto accept||turnin on||off  (or /qroute auto on||off)") end
 	end)
 	C.Bind("bypass", function(rest)
 		local k = (rest or ""):upper()
@@ -1073,7 +1197,7 @@ local function bindSlash()
 			local n = tonumber(val)
 			if n and n >= 0.5 and n <= 2 then D().arrow.scale = n; Arrow.ApplyPosition() end
 			print_("arrow scale: " .. D().arrow.scale)
-		else print_("usage: /qroute arrow on|off|lock|unlock|reset|eta|colors|text|scale <n>") end
+		else print_("usage: /qroute arrow on||off||lock||unlock||reset||eta||colors||text||scale <n>") end
 	end)
 	C.Bind("corpse", function(rest)
 		D().corpseArrow = onoff(rest, D().corpseArrow)
@@ -1111,15 +1235,15 @@ local function bindSlash()
 	end)
 	C.Bind("theme", function(rest)
 		if rest == "class" or (UI.THEMES and UI.THEMES[rest]) then D().theme = rest; UI.ApplyTheme() end
-		print_("theme: " .. (D().theme or "native") .. " (native, modern, class, blue, dark, horde, parchment)")
+		print_("theme: " .. (D().theme or "native") .. " (native, class, blue, dark, horde, parchment)")
 	end)
 	C.Bind("skin", function(rest)
-		local valid = { auto = true, blizzard = true, elvui = true, tukui = true }
+		local valid = { auto = true, clean = true, blizzard = true, elvui = true, tukui = true }
 		if valid[rest] then D().skin = rest; UI.ApplyTheme() end
 		local found = UI.DetectSkins and UI.DetectSkins() or {}
-		print_("skin: " .. (D().skin or "auto") .. ", showing " .. (UI.ActiveSkin and UI.ActiveSkin() or "blizzard") ..
+		print_("skin: " .. (D().skin or "auto") .. ", showing " .. (UI.ActiveSkin and UI.ActiveSkin() or "clean") ..
 			(D().theme ~= "native" and " (colour themes always use the Blizzard frame; /qroute theme native)" or "") ..
-			"  loaded: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "  (auto, blizzard, elvui, tukui)")
+			"  loaded: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "  (auto, clean, blizzard, elvui, tukui)")
 	end)
 	C.Bind("data", function(rest)
 		if rest == "on" or rest == "off" then
@@ -1152,7 +1276,7 @@ local function bindSlash()
 				if q then print_(string.format("imported %d quests, %d points.", q, p)); ns.RequestUpdate(0, true)
 				else print_("import failed: " .. tostring(p)) end
 			end)
-		else print_("usage: /qroute learn on|off|stats|export|import|clear") end
+		else print_("usage: /qroute learn on||off||stats||export||import||clear") end
 	end)
 	C.Bind("paths", function(rest)
 		local P = ns.Pathing
@@ -1185,7 +1309,7 @@ local function bindSlash()
 		local applied = O and O.Apply and O.Apply()
 		print_("objective tracker: " .. next
 			.. (applied == false and " (Blizzard tracker after combat)" or "")
-			.. ".  /qroute tracker questroute|blizzard")
+			.. ".  /qroute tracker questroute||blizzard")
 	end)
 	C.Bind("objectives", function(rest)
 		local O = ns.Objectives
@@ -1268,10 +1392,15 @@ local function bindSlash()
 		if ns.Legs then ns.Legs.Reset() end
 		ns.RequestUpdate(0, true)
 	end)
-	C.Bind("batch", function(rest)
-		if rest ~= "status" then D().batch = onoff(rest, D().batch ~= false) end
-		say("batch order (all objectives, then all turn-ins, then new pick-ups, then repeat)", D().batch ~= false)
-		if ns.Legs then ns.Legs.Reset() end
+	C.Bind("rescan", function() ns.HistoryCheck(true) end)
+	C.Bind("arrowfade", function(rest)
+		QuestRouteDB.arrow = QuestRouteDB.arrow or {}
+		if rest ~= "status" then QuestRouteDB.arrow.fadeInArea = onoff(rest, QuestRouteDB.arrow.fadeInArea ~= false) end
+		say("fade the arrow inside the objective area", QuestRouteDB.arrow.fadeInArea ~= false)
+	end)
+	C.Bind("pickups", function(rest)
+		if rest ~= "status" then D().pickupSuggest = onoff(rest, D().pickupSuggest ~= false) end
+		say("PICK UP HERE box (quests offered around you, never route steps)", D().pickupSuggest ~= false)
 		ns.RequestUpdate(0, true)
 	end)
 	C.Bind("hub", function(rest) D().hubFirst = onoff(rest, D().hubFirst); say("finish town turn-ins and pick-ups first", D().hubFirst); ns.RequestUpdate(0, true) end)
@@ -1301,7 +1430,7 @@ local function bindSlash()
 		local Z = ns.Zones
 		if rest ~= "" and rest ~= "status" then
 			if not (Z and Z.SetDifficulty and Z.SetDifficulty(rest)) then
-				print_("usage: /qroute difficulty relaxed|normal|challenging")
+				print_("usage: /qroute difficulty relaxed||normal||challenging")
 				return
 			end
 			ns.RequestUpdate(0, true)

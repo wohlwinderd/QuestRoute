@@ -1,5 +1,5 @@
 -- tools/ui/preview.lua: open QuestRoute's windows with a sample character and write their
--- draw lists. Run through preview.py:  python3 tools/ui/preview.py OUT.png --theme modern --view guide
+-- draw lists. Run through preview.py:  python3 tools/ui/preview.py OUT.png --theme class --view guide
 -- arg: fonts.lua, output file, view, theme, then key=value QuestRouteDB settings
 local fontsFile, outFile, view, theme = arg[1], arg[2], arg[3], arg[4]
 W_ROOT = W_ROOT or "."

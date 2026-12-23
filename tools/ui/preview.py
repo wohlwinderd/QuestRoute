@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draw QuestRoute's windows to a PNG without the game.
 
-  python3 tools/ui/preview.py OUT.png [--view guide] [--theme modern] [--set fontSize=12] [--scale 2]
+  python3 tools/ui/preview.py OUT.png [--view guide] [--theme class] [--set fontSize=12] [--scale 2]
 
---set switch=modern,native changes the theme while the window is open.
+--set switch=class,native changes the theme while the window is open.
 
 Views: guide, hover, mini, options[:section], changelog, commands, nearby, skipped, menu,
 questmenu, abandon, tutorial. The addon's own code lays the window out (widgets.lua stands

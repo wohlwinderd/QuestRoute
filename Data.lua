@@ -1050,9 +1050,17 @@ function Data.InCurrentZone(s, player)
 	-- 1.7.11: same when the client can't (yet) tell us what that map is, or it is a
 	-- continent / world map (seen briefly after a login or character switch)
 	local pinfo = Data.GetMapInfo(pz)
-	if not pinfo then return true end
-	local pt = num(pinfo.mapType)
-	if pt and pt < MT.Zone then return true end
+	local pt = pinfo and num(pinfo.mapType)
+	if not pinfo or (pt and pt < MT.Zone) then
+		-- 1.20.0: the map you stand on is unreadable or not a zone (seen in Alterac
+		-- Mountains). When the zone name is one we know, filter by that zone instead of
+		-- letting every quest in the log through; otherwise keep everything (1.7.11).
+		local zt = Data.PlayerZoneText(player)
+		local zi = zt and ns.Zones and ns.Zones.ForName and ns.Zones.ForName(zt)
+		local zid = zi and num(zi.mapID)
+		if not zid or zid == pz then return true end
+		pz = zid
+	end
 	local sz = Data.StepZoneID(s, player)
 	if sz and Data.SameZone(sz, pz) then return true end
 	if sz and cityPair(sz, pz) then return true end

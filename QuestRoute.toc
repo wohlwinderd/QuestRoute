@@ -7,7 +7,7 @@
 ## Title: QuestRoute
 ## Notes: Live route from your quest log: steps, arrow, pins, nearby pick-ups, nameplate marks, XP/time. Not a speedrun guide.
 ## Author: Raxxiety
-## Version: 1.18.0
+## Version: 1.21.0
 ## X-Website: https://www.twitch.tv/raxxiety
 ## X-Build: 1.60.1.70862
 ## OptionalDeps: Polestar, ShortestPathForever, OpenMap, Questie
@@ -44,7 +44,6 @@ Steps.lua
 Select.lua
 QuestieCompat.lua
 UI.lua
-Skin.lua
 WhileHere.lua
 Nearby.lua
 Skipped.lua

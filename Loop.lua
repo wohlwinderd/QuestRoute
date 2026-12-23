@@ -1,4 +1,4 @@
--- QuestRoute: Loop.lua (unreleased)
+-- QuestRoute: Loop.lua (1.21.0)
 -- The route when "quests to pick up" is off (the default): only the quests in your log, only
 -- the zone you are in, in one loop that is as short as it can make it.
 --
@@ -379,6 +379,13 @@ local function try(from, best, rng)
 	return best
 end
 
+-- Group, elite and dungeon objectives wait until the solo loop is done.
+local function needsGroup(s)
+	if s.stepType ~= "DO" or not (s.questID and ns.XP and ns.XP.Classify) then return false end
+	local k = ns.XP.Classify(s.questID)
+	return k == "group" or k == "elite" or k == "dungeon" or k == "raid"
+end
+
 local function park(player, stops)
 	local level = ns.XP and ns.XP.PlayerLevel and ns.XP.PlayerLevel() or 0
 	local sel = ns.Select and ns.Select.GetQuestID and ns.Select.GetQuestID() or nil
@@ -388,7 +395,7 @@ local function park(player, stops)
 		if sel and s.questID == sel and not lead then
 			lead, s.selectFirst = s, true
 		else
-			s.parked = ns.Route.ParkReason(s, level)
+			s.parked = ns.Route.ParkReason(s, level) or (needsGroup(s) and "group") or nil
 			if s.parked then parked[#parked + 1] = s else go[#go + 1] = s end
 		end
 	end
