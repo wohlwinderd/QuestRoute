@@ -1315,7 +1315,7 @@ local SOURCE_TAG = { learned = " |cff999999(learned)|r", forever = " |cff999999(
 local PARKED_TEXT = {
 	gather = "|cffaaaaaagather separately|r", logfull = "|cffaaaaaaquest log full|r",
 	hostile = "|cffff6666in an enemy city|r", away = "|cffaaaaaaother zone|r",
-	low = "|cffaaaaaabelow your level|r",
+	low = "|cffaaaaaabelow your level|r", failed = "|cffff6666failed: abandon it to try again|r",
 	far = "|cffaaaaaalong trip, little XP|r", noxp = "|cffaaaaaano XP (event / repeatable)|r",
 }
 local TAG_TEXT = { dungeon = "|cffff9933[Dungeon]|r", raid = "|cffff6633[Raid]|r", group = "|cffffcc33[Group]|r", elite = "|cffffcc33[Elite]|r" }

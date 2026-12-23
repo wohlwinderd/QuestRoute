@@ -32,7 +32,8 @@ Loop.T = T
 local kept   -- the plan being followed: { sig, zone, order = { visit keys }, at, low }
 local cached -- the visits of the last pass, reused while nothing changed: { sig, visits, away, at }
 local job    -- background search
-function Loop.Reset() kept, cached, job = nil, nil, nil end
+local plans = {} -- zone -> its last plan, for when you step over a border and back
+function Loop.Reset() kept, cached, job, plans = nil, nil, nil, {} end
 
 function Loop.Enabled()
 	local D = QuestRouteDB
@@ -421,6 +422,15 @@ local function park(player, stops)
 	return go, parked, lead
 end
 
+-- Try a list of quests without touching the plan being followed.
+function Loop.Probe(player, stops)
+	local k, c, j, p = kept, cached, job, plans
+	kept, plans = nil, {}
+	local ok, route = pcall(Loop.Build, player, stops)
+	kept, cached, job, plans = k, c, j, p
+	return ok and route or stops
+end
+
 -- Keep improving a new plan: at once in tests, a few milliseconds per frame in game. A plan
 -- you were already following is only replaced for a real saving.
 local worker
@@ -463,6 +473,12 @@ function Loop.Build(player, stops)
 		for _, s in ipairs(parked) do out[#out + 1] = s end
 		return ns.Route.Annotate(player, out)
 	end
+	-- nothing to plan (or the log not readable for a moment): the plan stays as it is
+	if #go == 0 then
+		if lead then out[1] = lead end
+		for _, s in ipairs(parked) do out[#out + 1] = s end
+		return ns.Route.Annotate(player, out)
+	end
 	-- the quest you picked leads; the loop starts where it is
 	local from = player
 	if lead then
@@ -501,6 +517,10 @@ function Loop.Build(player, stops)
 
 	-- the plan being followed, without the visits already made
 	local old, oldCost
+	if player.zoneID and not (kept and kept.zone == player.zoneID) then
+		if kept and kept.zone then plans[kept.zone] = kept end
+		kept = plans[player.zoneID]
+	end
 	if kept and kept.zone == player.zoneID then
 		local byKey, seen = {}, {}
 		for _, v in ipairs(visits) do byKey[v.key] = v end

@@ -423,6 +423,19 @@ function Data.IsQuestComplete(questID, legacyFlag)
 	return legacyFlag == 1 or legacyFlag == true
 end
 
+-- Failed (timer ran out, escort died): still in the log, but only abandoning it helps.
+function Data.IsQuestFailed(questID, logIndex)
+	if C_QuestLog and C_QuestLog.IsFailed and questID and questID > 0 then
+		local r = safe(C_QuestLog.IsFailed, questID)
+		if r ~= nil and not isSecret(r) then return r == true end
+	end
+	if GetQuestLogTitle and logIndex and logIndex > 0 then
+		local _, _, _, _, _, c = safe(GetQuestLogTitle, logIndex)
+		return num(c) == -1
+	end
+	return false
+end
+
 -- 1.7.7: Forever hides some values in combat (secret values). A quest-log scan that runs
 -- while you are fighting can read blank objective text / counts. Keep the last plain values
 -- per quest objective and mark the scan "stale" so Core re-reads the log when combat ends.
@@ -575,6 +588,7 @@ function Data.CollectQuests()
 				level = row.level,
 				logIndex = i,
 				complete = complete,
+				failed = not complete and Data.IsQuestFailed(qid, i) or nil,
 				objectives = objectivesFor(qid, i),
 			}
 		end
@@ -889,7 +903,7 @@ function Data.Locate(quests, player)
 		local s = {
 			questID = q.questID, title = q.title, header = q.header, level = q.level,
 			complete = q.complete, objectives = q.objectives, logIndex = q.logIndex,
-			stepType = q.complete and "TURNIN" or "DO",
+			stepType = q.complete and "TURNIN" or "DO", failed = q.failed,
 		}
 		s.objText = q.complete and "Turn in" or firstOpenObjective(q) or "In progress"
 		s.colour = ns.XP and ns.XP.Colour(q.level, nil, q.questID) or nil

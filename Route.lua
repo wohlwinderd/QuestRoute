@@ -845,6 +845,7 @@ function Route.ParkReason(s, level)
 	if not s or not s.questID then return nil end
 	local F = ns.Forever
 	if s.stepType == "ACCEPT" and Route.LogFull() then return "logfull" end
+	if s.failed then return "failed" end
 	-- a step that is only possible inside the other faction's capital
 	if s.mapID and F and F.InEnemyCapital and F.InEnemyCapital(s.mapID) then return "hostile" end
 	if s.stepType == "ACCEPT" and not (QuestRouteDB and QuestRouteDB.parkNoXP == false) and Route.NoXP(s.questID) then return "noxp" end

@@ -176,6 +176,7 @@ base(); situation("level up", function() W.level = 13; V.Fire("PLAYER_LEVEL_UP",
 base(); situation("level 60", function() W.level = 60; W.xpMax = 0; V.Fire("PLAYER_LEVEL_UP", 60) end)
 base(); situation("unknown quest", function() W.log[999001] = { title = "Brand new quest", level = 12, header = "Westfall", objectives = { { text = "Thing: 0/1", type = "event", need = 1, have = 0 } } }; W.order[#W.order + 1] = 999001; W.RebuildRows(); V.Fire("QUEST_ACCEPTED", 999001) end)
 do local shown; for _, l in ipairs({ ns.state.route, ns.state.unknown }) do for _, s in ipairs(l or {}) do if s.questID == 999001 then shown = true end end end; if not shown then note("a quest missing from the data is not shown") end end
+base(); situation("failed quest", function() W.log[ns.state.route[1].questID].failed = true; V.Fire("QUEST_LOG_UPDATE") end)
 start("Tauren", "DRUID", "Horde", 48, { mapID = 1444, x = 0.75, y = 0.44 }, {})
 situation("full log", function()
 	local c = 0

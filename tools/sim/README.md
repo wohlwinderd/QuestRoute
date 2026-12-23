@@ -117,6 +117,10 @@ for a dungeon and comes back one or two levels higher, sometimes five to eight. 
 own check, for example that a grey quest never sits above a worthwhile one and that nothing from
 outside shows inside the dungeon.
 
+`--flaky` makes the game return nothing, too little or errors for a moment (13 kinds) and fails
+quests; the route has to come back as it was. `--settings` changes options at random, the old
+route included. `--foreign` gives every zone another name, as on a client in another language.
+
 ## One zone, quests already in the log (`zones.lua`)
 
 ```bash

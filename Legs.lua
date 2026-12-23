@@ -649,7 +649,7 @@ function Legs.Build(player, stops, prevOrder, opts)
 		-- 1.18.1: a quest accepted without a located step (no known objective area) is no
 		-- progress to detectProgress, so the quest log's size is part of the cache key too.
 		local nLog = logSize(opts.inLog)
-		if state.offers == nil or progressed or state.offersZone ~= z or state.offersLog ~= nLog then
+		if state.offers == nil or progressed or fresh or state.offersZone ~= z or state.offersLog ~= nLog then
 			local ok, v = pcall(opts.zoneOffersFn)
 			state.offers = (ok and type(v) == "table") and v or {}
 			state.offersZone, state.offersLog = z, nLog

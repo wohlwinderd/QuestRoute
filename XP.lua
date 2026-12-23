@@ -11,7 +11,13 @@ local floor = math.floor
 local PER_UNIT = { monster = 20, item = 30, object = 12, event = 30, reputation = 60, log = 20 }
 local HANDLE = 8 -- talking to an NPC
 
-local function playerLevel() return (UnitLevel and num(safe(UnitLevel, "player"))) or 1 end
+-- The game can answer 0 or nothing for a moment (loading screens): keep the last real level.
+local lastLevel
+local function playerLevel()
+	local n = UnitLevel and num(safe(UnitLevel, "player"))
+	if n and n > 0 then lastLevel = n end
+	return lastLevel or 1
+end
 XP.PlayerLevel = playerLevel
 
 -- Classic scaling of quest XP when you out-level the quest.

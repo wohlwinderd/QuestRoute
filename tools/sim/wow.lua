@@ -254,7 +254,7 @@ C_QuestLog = ns_({
 		if r.header then return { title = r.header, isHeader = true, isCollapsed = false, isHidden = false } end
 		local q = W.log[r.qid]
 		return { title = q.title, level = q.level, questID = r.qid, isHeader = false, isCollapsed = false,
-			isHidden = false, isComplete = q.complete and 1 or nil }
+			isHidden = false, isComplete = q.complete and 1 or q.failed and -1 or nil }
 	end,
 	GetQuestIDForLogIndex = function(i) return rows[i] and rows[i].qid end,
 	GetTitleForLogIndex = function(i) local r = rows[i]; return r and (r.header or W.log[r.qid].title) end,
@@ -262,6 +262,7 @@ C_QuestLog = ns_({
 	GetTitleForQuestID = function(qid) local q = W.log[qid]; return q and q.title or (W.TitleOf and W.TitleOf(qid)) end,
 	IsOnQuest = function(qid) return W.log[qid] ~= nil end,
 	IsComplete = function(qid) local q = W.log[qid]; return q and q.complete or false end,
+	IsFailed = function(qid) local q = W.log[qid]; return q and q.failed or false end,
 	ReadyForTurnIn = function(qid) local q = W.log[qid]; return q and q.complete or false end,
 	IsQuestFlaggedCompleted = function(qid) return W.done[qid] == true end,
 	GetAllCompletedQuestIDs = function() local t = {}; for id in pairs(W.done) do t[#t + 1] = id end; return t end,
@@ -287,7 +288,7 @@ function GetQuestLogTitle(i)
 	if not r then return nil end
 	if r.header then return r.header, nil, nil, true, false, nil, nil, nil end
 	local q = W.log[r.qid]
-	return q.title, q.level, nil, false, false, q.complete and 1 or nil, nil, r.qid
+	return q.title, q.level, nil, false, false, q.complete and 1 or q.failed and -1 or nil, nil, r.qid
 end
 function GetNumQuestLeaderBoards(i)
 	local r = rows[i]

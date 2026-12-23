@@ -364,14 +364,19 @@ function ns.Recompute()
 			if useLegs then return ns.Legs.Build(player, list, prevOrder, legOpts) end
 			return Route.Build(player, list, prevOrder)
 		end
+		-- Hide low-value steps: which ones is settled once per change of your quests, level or
+		-- zone (the time to a step changes with every yard you walk), before the loop is planned.
+		local lowHidden = 0
+		if useLoop and QuestRouteDB.hideLowValue then
+			stops, lowHidden = ns.LoopWithoutLow(player, stops)
+		end
 		local route, total = plan(stops, prev)
 		ns.XP.Annotate(route)
 		local nc = 0
 		for _, s in ipairs(route) do if s.classFirst then nc = nc + 1 end end
 		pipe.classFirst = nc
 		-- optionally drop steps that are poor XP for the time (never turn-ins: those are free XP)
-		local lowHidden = 0
-		if QuestRouteDB.hideLowValue then
+		if QuestRouteDB.hideLowValue and not useLoop then
 			local kept = {}
 			for _, s in ipairs(route) do
 				local drop = s.lowValue and s.stepType ~= "TURNIN" and not s.selectFirst
@@ -541,6 +546,29 @@ function ns.PickupLevelOK(ql, lvl, classQuest)
 	if classQuest and above < 2 then above = 2 end
 	return ql >= lvl - below and ql <= lvl + above
 end
+local lowSets, lowN = {}, 0 -- situation -> { questID = true }
+function ns.LoopWithoutLow(player, stops)
+	local sel = ns.Select and ns.Select.GetQuestID and ns.Select.GetQuestID() or nil
+	local keys = {}
+	for i, s in ipairs(stops) do keys[i] = tostring(s.questID) .. (s.stepType or "") end
+	table.sort(keys)
+	local sig = tostring(player and player.zoneID) .. "|" .. tostring(ns.XP.PlayerLevel()) .. "|" .. table.concat(keys, ",")
+	local low = lowSets[sig]
+	if not low then
+		local ids = {}
+		local route = ns.Loop.Probe(player, stops)
+		ns.XP.Annotate(route)
+		for _, s in ipairs(route) do if s.lowValue and s.stepType ~= "TURNIN" and s.questID then ids[s.questID] = true end end
+		if lowN >= 16 then lowSets, lowN = {}, 0 end
+		low, lowSets[sig], lowN = ids, ids, lowN + 1
+	end
+	local out, n = {}, 0
+	for _, s in ipairs(stops) do
+		if low[s.questID] and s.stepType ~= "TURNIN" and s.questID ~= sel then n = n + 1 else out[#out + 1] = s end
+	end
+	return out, n
+end
+
 function ns.HubPickups(player, inLog)
 	local out = {}
 	if not (player and ns.Discover and ns.Discover.Candidates) then return out end
