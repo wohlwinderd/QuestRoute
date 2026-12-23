@@ -502,10 +502,24 @@ function Loop.Build(player, stops)
 		kept = { sig = sig, zone = player.zoneID, at = t, low = best.cost, order = {} }
 		for i, v in ipairs(order) do kept.order[i] = v.key end
 		Loop.Refine(start, best, sig, old ~= nil)
-		if Loop.ready then order = restore(Loop.ready); Loop.ready = nil end
+		-- a search run at once (tests) has moved the visits' spots around: set them again
+		if Loop.ready or Loop.now then order = restore(Loop.ready or best); Loop.ready = nil end
 	else
 		order = old
+		-- of two places about as good, hold on to the one you are walking to
+		local v, aim = order[1], kept.aim
+		if v and aim and kept.aimKey == v.key and v.at ~= aim then
+			local mine = false
+			for _, sp in ipairs(v.spots) do if sp == aim then mine = true; break end end
+			if mine then
+				local rest = {}
+				for i = 2, #order do rest[i - 1] = order[i] end
+				if D(start, aim) + aim.extra + chooseSpots(aim, rest) <= oldCost + T.KEEP_YD then v.at = aim
+				else chooseSpots(start, order) end
+			end
+		end
 	end
+	kept.aim, kept.aimKey = order[1] and order[1].at, order[1] and order[1].key
 	Loop.last = { visits = #visits, yards = pathCost(start, order) }
 
 	local placed, prev = {}, from

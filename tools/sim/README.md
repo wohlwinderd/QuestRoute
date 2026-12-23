@@ -99,6 +99,18 @@ last about 15% more, near steps about 6% more. Tried and dropped: leaving a zone
 better one (no gain). Batch order itself was about 2% slower and is gone.
 The thresholds 0.15 to 0.3 for long trips gave nearly the same result.
 
+## Playing the default guide from level 1 (`play.lua`)
+
+```bash
+luajit tools/sim/play.lua Human MAGE 60 --noui --seed=1
+```
+
+Plays the log-only guide and checks it at every update: Lua errors, pick-ups or duplicates in the
+route, quests that can be done here but are missing, zone advice that does not fit the level, a
+step or target that changes while walking to it, and getting stuck. No lines under the summary
+line means nothing was found. `--noui` leaves the windows out, `--trace` prints every step,
+`--now` runs the route search at once instead of a few milliseconds per frame.
+
 ## One zone, quests already in the log (`zones.lua`)
 
 ```bash

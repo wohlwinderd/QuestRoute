@@ -13,3 +13,15 @@ Needs `lua5.1`, Python 3 and Pillow. Blizzard's fonts and art are not in the rep
 frames, red buttons and check boxes are plain look-alikes and text widths are approximate.
 Use it to compare layouts and to check that a change leaves the other themes alone; the
 game itself is still the final check.
+
+## Pressing everything (`poke.lua`)
+
+```bash
+luajit tools/ui/poke.lua
+```
+
+Runs every slash command, clicks every visible button with each mouse button and modifier key,
+sends every event the addon listens to, and tries awkward situations (dead, in combat, empty or
+full log, unknown map or quest, damaged settings). Errors the addon catches with pcall are
+reported too. It exits with 1 if anything is found. It cannot see protected-action errors, which
+only the game raises.

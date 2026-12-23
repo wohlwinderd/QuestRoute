@@ -819,6 +819,19 @@ local function candPoints(cands)
 	return out
 end
 
+-- The route is this zone's (a capital and its zone are one area), so a spot here wins over a
+-- nearer or better known one somewhere else.
+local function preferHere(cands, player)
+	if not (ns.Loop and ns.Loop.Enabled() and player and player.zoneID) then return cands end
+	local here, zones = {}, {}
+	for _, c in ipairs(cands) do
+		local z = c.p.zoneID or 0
+		if zones[z] == nil then zones[z] = Data.InCurrentZone({ zoneID = c.p.zoneID, mapID = c.p.mapID }, player) and true or false end
+		if zones[z] then here[#here + 1] = c end
+	end
+	return #here > 0 and here or cands
+end
+
 function Data.ChooseLocation(q, found, player)
 	local blizz = blizzLocation(q, found, player)
 	local qid = q.questID
@@ -830,7 +843,7 @@ function Data.ChooseLocation(q, found, player)
 		local cands = {}
 		addCands(cands, foreverCands(qid, "f"), "forever", wForever)
 		if learned then addCands(cands, ns.Learn.Points(qid, "f"), "learned", countW) end
-		local p, src, areas = Data.PickCluster(cands, player)
+		local p, src, areas = Data.PickCluster(preferHere(cands, player), player)
 		return p, src, areas
 	end
 
@@ -850,13 +863,7 @@ function Data.ChooseLocation(q, found, player)
 			if learned then addCands(cands, ns.Learn.Points(qid, "o", i), "learned", countW, zoneLock) end
 		end
 	end
-	-- Unreleased: the route is this zone's, so a spot in this zone wins over a nearer one
-	-- just across the border.
-	if ns.Loop and ns.Loop.Enabled() and player and player.zoneID then
-		local here = {}
-		for _, c in ipairs(cands) do if Data.SameZone(c.p.zoneID, player.zoneID) then here[#here + 1] = c end end
-		if #here > 0 then cands = here end
-	end
+	cands = preferHere(cands, player)
 	local p, src, areas = Data.PickCluster(cands, player)
 	if p then return p, src, areas, nil, candPoints(cands) end
 	if blizzP then return blizzP, "game", 1, blizz and blizz.waypoint end

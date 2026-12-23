@@ -438,7 +438,7 @@ function ns.Recompute()
 			if s.stepType == "TURNIN" or (s.stepType == "DO") then xp = xp + (s.xp or 0) end
 		end
 		local pickups
-		if useLoop and QuestRouteDB.pickupSuggest ~= false then
+		if useLoop and QuestRouteDB.pickupSuggest ~= false and not Route.LogFull() then
 			pickups = ns.HubPickups(player, inLog)
 			-- a pick-up that is already a route step (nothing in your log here, so the route
 			-- leads with this hub's pick-ups) is not listed a second time

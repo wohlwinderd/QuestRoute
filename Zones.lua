@@ -482,7 +482,8 @@ function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 		local top, topN, topW, curN
 		for _, z in ipairs(Zones.List()) do
 			-- Zephras Isle is the Skyborne starting island: suggested only to Skyborne or there
-			local okZ = z.mapID and z.confidence ~= "unverified"
+			-- never a zone you have outlevelled, nor one that starts above you
+			local okZ = z.mapID and z.confidence ~= "unverified" and Zones.Contains(z, lvl)
 				and (z.mapID ~= 2521 or startMap == 2521 or (cur and cur.mapID == 2521))
 			if okZ then
 				local n = Zones.QuestsLeft(z.mapID, lo, hi, fac)
@@ -508,7 +509,7 @@ function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 	end
 	-- No data (or nothing left at your level anywhere): by the zones' level ranges.
 	local best, bestScore
-	local function consider(allowUnverified)
+	local function consider(allowUnverified, inRange)
 		best, bestScore = nil, nil
 		for _, z in ipairs(Zones.List()) do
 			local s = Zones.Score(z, target, {
@@ -518,12 +519,14 @@ function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 				allowUnverified = allowUnverified,
 				playerLevel = lvl,
 			})
-			if s and (not bestScore or s > bestScore) then
+			if s and (not inRange or Zones.Contains(z, lvl)) and (not bestScore or s > bestScore) then
 				best, bestScore = z, s
 			end
 		end
 	end
-	consider(false)
+	consider(false, true)
+	if not best then consider(true, true) end
+	if not best then consider(false) end
 	if not best then consider(true) end
 	suggestN = suggestN + 1
 	if suggestN > 64 then wipe(suggestMemo); suggestN = 0 end
