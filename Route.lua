@@ -704,38 +704,6 @@ function Route.Annotate(player, order)
 end
 
 ---------------------------------------------------------------------------
--- 1.18.0: batch order. Do every objective in the log first, then turn everything in,
--- then pick up the next quests, then repeat. This is the last word on order (it runs
--- after Legs, Settle and Resync), so nothing re-slots a turn-in the moment its quest
--- finishes. Inside each phase the planner's own nearest-first order is kept.
---   0 the quest you picked   1 objectives   2 turn-ins   3 pick-ups   4 parked
--- Steps in your own zone come before steps in other zones, phase by phase.
----------------------------------------------------------------------------
-function Route.Batch(player, order)
-	if type(order) ~= "table" or #order < 2 then return order, false end
-	local zone = player and player.zoneID
-	local buckets = {}
-	for _, s in ipairs(order) do
-		local ph
-		if s.selectFirst then ph = 0
-		elseif s.parked then ph = 4
-		elseif s.stepType == "TURNIN" then ph = 2
-		elseif s.stepType == "ACCEPT" then ph = 3
-		else ph = 1 end
-		local away = (ph >= 1 and ph <= 3 and zone and s.zoneID and s.zoneID ~= zone) and 1 or 0
-		local k = ph * 2 + away
-		buckets[k] = buckets[k] or {}
-		table.insert(buckets[k], s)
-	end
-	local out, changed = {}, false
-	for k = 0, 9 do
-		for _, s in ipairs(buckets[k] or {}) do out[#out + 1] = s end
-	end
-	for i, s in ipairs(out) do if order[i] ~= s then changed = true; break end end
-	return out, changed
-end
-
----------------------------------------------------------------------------
 -- 1.15.2: final ordering pass (both planners), applied once per recompute.
 --   * Red (way over level) in-log DO / ACCEPT steps are parked at the bottom.
 --   * Item-collection quests with no drop source in the data ("gather separately")
@@ -757,9 +725,131 @@ local function isClassStep(s)
 	return s.questID and s.questID > 0 and DB and DB.IsMyClassQuest and DB.IsMyClassQuest(s.questID, s.header) or false
 end
 
+-- 1.18.1: the quest log is full (20 quests in Forever 1.60.1): a pick-up cannot be taken
+-- until something is turned in or abandoned, so pick-ups never lead then.
+local QUEST_LOG_MAX = 20
+function Route.LogFull()
+	local n
+	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+		local ok, _, nq = pcall(C_QuestLog.GetNumQuestLogEntries)
+		if ok then n = tonumber(nq) end
+	end
+	if not n and GetNumQuestLogEntries then
+		local ok, _, nq = pcall(GetNumQuestLogEntries)
+		if ok then n = tonumber(nq) end
+	end
+	if not n then return false end
+	local max
+	if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
+		local ok, v = pcall(C_QuestLog.GetMaxNumQuestsCanAccept)
+		if ok then max = tonumber(v) end
+	end
+	max = max or tonumber(MAX_QUESTLOG_QUESTS) or QUEST_LOG_MAX
+	return max > 0 and n >= max
+end
+
+-- Unreleased: pick-ups that give no XP in the bundled data (holiday, reputation and
+-- war-effort turn-ins, Craftsman's Writs, repeatable "Mission" quests) never lead a
+-- leveling route. Class quests and quests that unlock another quest are exempt, and
+-- an XP figure the account has learned in game wins. Parked, never hidden.
+local prereqOf
+local function isPrereq(qid)
+	if not prereqOf then
+		prereqOf = {}
+		for _, raw in pairs(ns.QDBQuest or {}) do
+			if type(raw) == "string" then
+				local list = raw:match("\tp=([%-%d,]+)")
+				if list then for v in list:gmatch("%-?%d+") do prereqOf[math.abs(tonumber(v))] = true end end
+			elseif type(raw) == "table" and type(raw.p) == "table" then
+				for _, v in ipairs(raw.p) do prereqOf[math.abs(v)] = true end
+			end
+		end
+	end
+	return prereqOf[qid] == true
+end
+function Route.NoXP(qid)
+	local F = ns.Forever
+	local rec = qid and F and F.Quest(qid)
+	if not rec or not rec.n then return false end
+	if F.XP(qid) then return false end
+	if (tonumber(rec.c) or 0) ~= 0 then return false end
+	local learned = ns.Learn and ns.Learn.Get and ns.Learn.Get(qid)
+	if learned and learned.xp then return false end
+	return not isPrereq(qid)
+end
+
+-- Unreleased: a pick-up whose objective and turn-in are a long way off for little XP (for
+-- example the 78xxx book quests: giver in Undercity, book in Darkshore, turn-in back in
+-- Undercity). Travel: giver > nearest objective > nearest turn-in, straight lines, a leg to
+-- another continent or over FAR.CAP counts as FAR.CAP seconds. Parked when travel is over
+-- FAR.MIN seconds and the XP is under FAR.RATE levels per hour of travel and work.
+local FAR = { RATE = 0.25, MIN = 300, CAP = 900, CHAIN = 1 }
+Route.FAR = FAR
+-- Class quests always count as worth it; with FAR.CHAIN = 0 so do quests that unlock others.
+local function farExempt(s)
+	local rec = ns.Forever and ns.Forever.Quest(s.questID)
+	if rec and (tonumber(rec.c) or 0) ~= 0 then return true end
+	return FAR.CHAIN == 0 and isPrereq(s.questID)
+end
+local farCache = {}
+function Route.ResetFar() farCache = {} end
+local function legYards(from, list)
+	local best, bp
+	for _, p in ipairs(list) do
+		local d = dist(from, p)
+		if not best or d < best then best, bp = d, p end
+	end
+	return best, bp
+end
+-- Yards of the two legs (giver > objective, > turn-in); false when the data has no turn-in.
+local function questLegs(s)
+	local c = farCache[s.questID]
+	if c ~= nil then return c end
+	c = false
+	local F, D = ns.Forever, ns.Data
+	if F and F.Quest(s.questID) then
+		local function deco(list)
+			local out = {}
+			for i, p in ipairs(list) do out[i] = D.Decorate({ mapID = p.mapID, x = p.x, y = p.y }) end
+			return out
+		end
+		local ends = deco(F.FinisherPoints(s.questID))
+		if #ends > 0 then
+			local at, a = s, 0
+			local obj = F.ObjectivePoints(s.questID)
+			if #obj > 0 then
+				local d, p = legYards(s, deco(obj))
+				a, at = d, p
+			end
+			c = { a, (legYards(at, ends)) }
+		end
+	end
+	farCache[s.questID] = c
+	return c
+end
+function Route.FarTrip(s)
+	if FAR.RATE <= 0 or (QuestRouteDB and QuestRouteDB.parkFar == false) or farExempt(s) then return false end
+	local legs = questLegs(s)
+	if not legs then return false end
+	local speed = (ns.Travel and ns.Travel.WalkSpeed and ns.Travel.WalkSpeed()) or 7
+	local secs = math.min(legs[1] / speed, FAR.CAP) + math.min(legs[2] / speed, FAR.CAP)
+	if secs < FAR.MIN then return false end
+	local xp = ns.XP and ns.XP.ForStop(s)
+	local max = UnitXPMax and ns.num(ns.safe(UnitXPMax, "player"))
+	if not (max and max > 0) then return false end
+	-- no XP figure anywhere: a long trip for an unknown reward does not lead either
+	return (xp or 0) / max / ((secs + 120) / 3600) < FAR.RATE
+end
+
 function Route.ParkReason(s, level)
 	if not s or not s.questID then return nil end
 	local F = ns.Forever
+	if s.stepType == "ACCEPT" and Route.LogFull() then return "logfull" end
+	if s.failed then return "failed" end
+	-- a step that is only possible inside the other faction's capital
+	if s.mapID and F and F.InEnemyCapital and F.InEnemyCapital(s.mapID) then return "hostile" end
+	if s.stepType == "ACCEPT" and not (QuestRouteDB and QuestRouteDB.parkNoXP == false) and Route.NoXP(s.questID) then return "noxp" end
+	if s.stepType == "ACCEPT" and Route.FarTrip(s) then return "far" end
 	if s.stepType ~= "TURNIN" and stepColour(s, level) == "red" then return "red" end
 	if s.stepType == "DO" and F and F.UnsourcedItems and F.UnsourcedItems(s.questID) then return "gather" end
 	if isClassStep(s) then

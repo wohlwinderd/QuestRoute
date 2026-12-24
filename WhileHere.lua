@@ -158,6 +158,15 @@ function WH.Render(parent, y, st, cur)
 	end
 	local box = ensureWidgets(parent)
 	if not box then return y end
+	-- 1.19.0: on the clean skin the drawer is a plain, quiet list: no tinted box or blue stripe.
+	local clean = ns.UI and ns.UI.IsClean and ns.UI.IsClean() or false
+	if ns.Compat and ns.Compat.SetColorTexture then
+		ns.Compat.SetColorTexture(box.bg, 0.08, 0.10, 0.13, clean and 0 or 0.65)
+	end
+	box.bar:SetShown(not clean)
+	headerText:SetText(clean and "|cff737a87ALSO HERE|r" or "|cff8ca8c8WHILE YOU'RE HERE|r")
+	local nameHex = clean and "ffa6abb5" or "ffc8d4e0"
+	local tagHex = clean and "ff737a87" or "ff8ca8c8"
 
 	local totalH = WH.HEADER_H + (#items * WH.ROW_H) + 5
 	box:ClearAllPoints()
@@ -175,8 +184,8 @@ function WH.Render(parent, y, st, cur)
 			r:ClearAllPoints()
 			r:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(WH.HEADER_H + (i - 1) * WH.ROW_H + 2))
 			r:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -(WH.HEADER_H + (i - 1) * WH.ROW_H + 2))
-			r.label:SetText(verb .. "|cffc8d4e0" .. (it.title or "") .. "|r")
-			r.tag:SetText(string.format("|cff8ca8c8+%ds|r", it.detourSecs))
+			r.label:SetText(verb .. "|c" .. nameHex .. (it.title or "") .. "|r")
+			r.tag:SetText(string.format("|c%s+%ds|r", tagHex, it.detourSecs))
 			r:Show()
 		else
 			r:Hide()

@@ -135,6 +135,14 @@ function Steps.Skip()
 	return rec
 end
 
+-- 1.20.0: skip a step that is not the current one (a suggested pick-up). /qroute unskip and
+-- /qroute skipped work on it like any other skip.
+function Steps.SkipStep(s)
+	local rec = skipStep(s)
+	ns.RequestUpdate(0, true)
+	return rec
+end
+
 -- Skip every remaining route step of a quest (OBJECTIVES menu). Does not require
 -- that quest to be the current NOW step.
 function Steps.SkipQuest(questID)

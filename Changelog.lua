@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local Log = {}
 ns.Changelog = Log
 
-Log.version = "1.18.0"
+Log.version = "1.21.0"
 
 -- date is a short player-facing string. notes are plain sentences, no markup.
 Log.author = "Raxxiety"
@@ -34,11 +34,37 @@ end
 
 Log.releases = {
 	{
-		version = "1.18.0",
-		date = "December 21, 2026",
+		version = "1.21.0",
+		date = "December 23, 2026",
 		notes = {
-			"New: batch order. The route now does every objective in your log first, then every turn-in, then the next pick-ups, then repeats. Before, a quest was slotted in for turn-in the moment its objectives finished, so you walked back after each one. Inside each phase the nearest-first order is kept, and the quest you pick yourself still comes first. /qroute batch off (or the checkbox on the Quests tab) goes back to the old order. /reload is enough; this version adds no new TOC file.",
-			"Fixed the OBJECTIVES header being drawn on top of 'No quests in this zone | 1 dungeon hidden' and the 'Suggested:' line. With nothing in your zone, that message now sits in the footer next to the Nearby button, and the top of the list stays clear.",
+			"The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 16 to 21% shorter than with the old order.",
+			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, near your level, class quests first. They join the route when you accept them, never before. Click one to point the arrow at the quest giver, shift-click to skip it. /qroute pickups turns the box off.",
+			"New: a calmer guide window, the new default look: a dark panel with soft corners, one gold accent, quest icons, and distance, XP and time on one quiet line. /qroute skin blizzard brings the old look back; ElvUI and Tukui keep their own.",
+			"Fixed quests being suggested that the quest giver does not offer you: profession and reputation requirements are now checked. If the game still does not offer a suggested quest when you talk to its giver, it is dropped until you level up, log in again or it is offered.",
+			"Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added, about 200 corrected. PvP quests are left out of the route and the suggestions. Zone suggestions count the quests you have left at your level, and only name zones whose level range fits you.",
+			"Finished objectives no longer attract the route. Group, elite and dungeon objectives wait until your solo quests here are done. So do objectives you have outlevelled, for example after a few levels in dungeons: they are marked 'below your level', and finished ones can still be turned in. Inside a dungeon the route from outside is hidden and comes back when you leave. After a flight, a hearth or a dungeon the route is planned again the moment you arrive. A quest that can only go on in another zone waits at the bottom, marked 'other zone'. So does a failed quest, marked 'failed: abandon it to try again'. You are never sent into the other faction's capital.",
+			"New: the arrow fades inside a quest's objective area (/qroute arrowfade), the footer says when another zone fits you better, and the first login on a character reads the quests it already turned in (/qroute rescan reads them again).",
+			"The class-first, tracked-first, town-first and guide-style leg settings now only act in the old route, which also sends you to quests to pick up: Options > Advanced > Old route with pick-up steps, or /qroute accept on. It is switched off once for everyone.",
+			"Fixed the opacity and font size sliders, which had no visible track or handle; font size changes now reach text already on screen; rows and labels grow with the font and the footer no longer runs into the list. 'Hide low-value steps' no longer makes the next step jump around as you walk. QuestRoute no longer learns a wrong objective spot when the game briefly has no quest counts. New files were added: restart the game fully, /reload is not enough.",
+		},
+	},
+	{
+		version = "1.17.4",
+		date = "December 20, 2026",
+		notes = {
+			"Fixed routing that sent you back to a turn-in hub while field work in your zone was still open. When every ready turn-in in your zone is more than 250 yd away, open field work (objectives and pick-ups away from the hub) now comes first, planned in its existing order from where you stand, and the turn-ins follow together with the pick-ups at their hub, so the hub is visited once, at the end. A turn-in still comes first if you selected that quest yourself or it is a class quest that leads the route. Near the hub (a ready turn-in within 250 yd) the 1.17.3 rule is unchanged.",
+			"Fixed the Difficulty tooltip and other texts showing a line break in the middle of '/qroute difficulty relaxed / normal / challenging'. The bar followed by n was read as a new line. It now reads 'relaxed / normal / challenging'.",
+			"No new files, so /reload is enough.",
+		},
+	},
+	{
+		version = "1.17.3",
+		date = "December 20, 2026",
+		notes = {
+			"Added a Refresh route button to the Options window (Quests tab). It does the same as /qroute refresh: it clears what QuestRoute remembers this session, reads your completed quests again and recalculates the route. A short note next to the button confirms it. Use it if a quest you already finished, or one you cannot take, shows up, or right after login if the server was slow to send your completed quests. The tutorial explains it.",
+			"Fixed overlapping text at the top of the guide when there are no steps but your quests are listed under OBJECTIVES (for example in Orgrimmar with quests in Ashenvale). The 'No quests in this zone' message and the 'Suggested:' line were drawn at the top of the list, on top of OBJECTIVES. They now show in the footer at the bottom of the window. With no steps and no OBJECTIVES list, the message stays where it was.",
+			"Finishing a quest out in the field no longer sends you straight back to turn it in while other quest objectives in your zone are still open. Ready turn-ins that are not right next to you now wait until those objectives are done, then you turn in the batch. A turn-in still comes first if you are already right next to it, if another step needs it first, if you selected that quest yourself, or if it is a class quest that leads the route. A tracked quest that is ready to turn in also waits for the open objectives.",
+			"No new files, so /reload is enough.",
 		},
 	},
 	{
@@ -161,14 +187,14 @@ Log.releases = {
 		version = "1.13.1",
 		date = "December 6, 2026",
 		notes = {
-			"Clicks in the OBJECTIVES list now work like Blizzard's tracker. Left-click focuses the quest on the minimap and map, using Forever's super-track / quest-POI API when it is there (C_SuperTrack, SetSuperTrackedQuestID, QuestPOI, all through Compat). If those APIs are missing, QuestRoute's own minimap pin and arrow point at that quest's objective without changing the route order. The focused quest is visually distinct in the list. Right-click opens a small custom menu (not UIDropDownMenu): Focus/Unfocus on minimap, View in Quest Log, Track/Untrack, Share Quest (only when you are in a group and the quest is shareable), Abandon Quest (Blizzard's own confirm via SetAbandonQuest and StaticPopup ABANDON_QUEST, or our own confirm if that isn't available), Skip in QuestRoute, and Cancel. The menu closes on Escape, a click elsewhere, and when combat starts. Abandon and share are called only from the click itself, never in combat. Shift+Left routes to the quest (the old left-click); Shift+Right opens the quest log (the old right-click). The two earlier checkboxes (Hide Blizzard objective tracker, and the objectives list on/off) are now one setting: Objective tracker: QuestRoute or Blizzard, a radio pair on the Quests options tab (not a dropdown). QuestRoute shows the OBJECTIVES section and hides Blizzard's tracker; Blizzard hides our section and fully restores theirs. Existing saved values are migrated. /qroute tracker questroute|blizzard (bare /qroute tracker toggles). The first-run tutorial mentions the setting. /reload is enough; this version adds no new TOC file.",
+			"Clicks in the OBJECTIVES list now work like Blizzard's tracker. Left-click focuses the quest on the minimap and map, using Forever's super-track / quest-POI API when it is there (C_SuperTrack, SetSuperTrackedQuestID, QuestPOI, all through Compat). If those APIs are missing, QuestRoute's own minimap pin and arrow point at that quest's objective without changing the route order. The focused quest is visually distinct in the list. Right-click opens a small custom menu (not UIDropDownMenu): Focus/Unfocus on minimap, View in Quest Log, Track/Untrack, Share Quest (only when you are in a group and the quest is shareable), Abandon Quest (Blizzard's own confirm via SetAbandonQuest and StaticPopup ABANDON_QUEST, or our own confirm if that isn't available), Skip in QuestRoute, and Cancel. The menu closes on Escape, a click elsewhere, and when combat starts. Abandon and share are called only from the click itself, never in combat. Shift+Left routes to the quest (the old left-click); Shift+Right opens the quest log (the old right-click). The two earlier checkboxes (Hide Blizzard objective tracker, and the objectives list on/off) are now one setting: Objective tracker: QuestRoute or Blizzard, a radio pair on the Quests options tab (not a dropdown). QuestRoute shows the OBJECTIVES section and hides Blizzard's tracker; Blizzard hides our section and fully restores theirs. Existing saved values are migrated. /qroute tracker questroute||blizzard (bare /qroute tracker toggles). The first-run tutorial mentions the setting. /reload is enough; this version adds no new TOC file.",
 		},
 	},
 	{
 		version = "1.13.0",
 		date = "December 6, 2026",
 		notes = {
-			"Your quest log now lives in the guide window. A new OBJECTIVES section below NOW / NEXT lists every quest in your log (or only watched ones: /qroute objectives watched) grouped by zone, with your current zone first and the other zones by level range, ties by name. Each zone header shows a count and can be clicked to collapse it. Inside a zone, quests that are ready to turn in come first, then the rest from easiest to hardest for your level. Each quest shows its [level] in the standard grey / green / yellow / orange / red colours, Elite and Dungeon tags, and its objectives as - 0/40 Stolen Ore, with finished objectives in green with a check and Ready for turn-in in green. The quest QuestRoute is on is highlighted. Left-click a quest to route to it; right-click opens it in the quest log. The window scrolls to fit. Blizzard's own objective tracker is now hidden by default while the guide window is open, so there is one tracker instead of two. This is done out of combat only (deferred to the end of combat), with SetAlpha and mouse-off and a post-hook that takes it back down if the game re-shows it; no Blizzard function is replaced. Turn it back on with /qroute tracker (it toggles; /qroute tracker show|hide|status) or the option Hide Blizzard objective tracker; closing the guide window or turning the list off also brings it back. /qroute objectives on|off|all|watched. This version adds a new file (Objectives.lua): fully restart the game after unzipping; /reload will not load it.",
+			"Your quest log now lives in the guide window. A new OBJECTIVES section below NOW / NEXT lists every quest in your log (or only watched ones: /qroute objectives watched) grouped by zone, with your current zone first and the other zones by level range, ties by name. Each zone header shows a count and can be clicked to collapse it. Inside a zone, quests that are ready to turn in come first, then the rest from easiest to hardest for your level. Each quest shows its [level] in the standard grey / green / yellow / orange / red colours, Elite and Dungeon tags, and its objectives as - 0/40 Stolen Ore, with finished objectives in green with a check and Ready for turn-in in green. The quest QuestRoute is on is highlighted. Left-click a quest to route to it; right-click opens it in the quest log. The window scrolls to fit. Blizzard's own objective tracker is now hidden by default while the guide window is open, so there is one tracker instead of two. This is done out of combat only (deferred to the end of combat), with SetAlpha and mouse-off and a post-hook that takes it back down if the game re-shows it; no Blizzard function is replaced. Turn it back on with /qroute tracker (it toggles; /qroute tracker show||hide||status) or the option Hide Blizzard objective tracker; closing the guide window or turning the list off also brings it back. /qroute objectives on||off||all||watched. This version adds a new file (Objectives.lua): fully restart the game after unzipping; /reload will not load it.",
 		},
 	},
 	{
@@ -210,7 +236,7 @@ Log.releases = {
 		version = "1.12.0",
 		date = "December 1, 2026",
 		notes = {
-			"The guide now suggests a questing zone from Forever's 1–60 zone level ranges, aimed about 3 levels below you by default (Relaxed) so kills and turn-ins stay manageable. Normal is about 1–2 levels below you or at your level; Challenging is at or a little above. /qroute difficulty relaxed|normal|challenging, or the Difficulty control in Options. The suggested zone is shown in the guide footer and is used when ordering and suggesting quests. Your selected quest still comes first, and class quests still only lead for your class at the right level. Ranges come from Blizzard / Wowhead Forever and the in-game group finder (client 1.60.1.70938), including Zephras Isle, the Riverglades, Shen'dralas and Mount Hyjal; Classic numbers are not used as fact, and unverified ranges are marked. The options panel is split into tabbed sections (General, Map & Arrow, Quests & Routing, Nameplates & Tooltips, Automation, Advanced) so the old two-column list no longer clips the last row; Show tutorial and Difficulty stay in the header, always visible. The changelog and commands pages use version/section headers, spacing and a scroll area that does not clip. A 1.11.0 bug that made Show tutorial (and /qroute tutorial) look like it did nothing is fixed: the tour was being anchored off the left of the screen whenever the guide window sat on the left, and a replay requested in combat was dropped after the fight.",
+			"The guide now suggests a questing zone from Forever's 1–60 zone level ranges, aimed about 3 levels below you by default (Relaxed) so kills and turn-ins stay manageable. Normal is about 1–2 levels below you or at your level; Challenging is at or a little above. /qroute difficulty relaxed||normal||challenging, or the Difficulty control in Options. The suggested zone is shown in the guide footer and is used when ordering and suggesting quests. Your selected quest still comes first, and class quests still only lead for your class at the right level. Ranges come from Blizzard / Wowhead Forever and the in-game group finder (client 1.60.1.70938), including Zephras Isle, the Riverglades, Shen'dralas and Mount Hyjal; Classic numbers are not used as fact, and unverified ranges are marked. The options panel is split into tabbed sections (General, Map & Arrow, Quests & Routing, Nameplates & Tooltips, Automation, Advanced) so the old two-column list no longer clips the last row; Show tutorial and Difficulty stay in the header, always visible. The changelog and commands pages use version/section headers, spacing and a scroll area that does not clip. A 1.11.0 bug that made Show tutorial (and /qroute tutorial) look like it did nothing is fixed: the tour was being anchored off the left of the screen whenever the guide window sat on the left, and a replay requested in combat was dropped after the fight.",
 		},
 	},
 	{
@@ -225,8 +251,8 @@ Log.releases = {
 		date = "November 29, 2026",
 		notes = {
 			"When you select a quest in the quest log or on the objective tracker (or super-track it, including from Questie's tracker), the guide puts that quest's next step first as NOW. It stays first even if the step is in another zone; the distance and zone are shown there. Clicking away, or finishing the quest, goes back to the normal route. Class and level rules still apply: another class's quest is not pulled forward, and a pick-up you are not the level for is not either. Prerequisite quests in the list stay in front. Turn it off with /qroute selectfirst off or in the options.",
-			"When the current step needs a quest item or suggests your hearthstone (or a hearth toy you own), a clickable button appears next to the NOW step with the item's icon, count and cooldown. Click it to use the item without opening your bags. A key bind is in Key Bindings > AddOns > QuestRoute (QuestRoute: use step item). The button is only set up out of combat; changes made during a fight wait until combat ends. /qroute itembutton on|off (on by default); /qroute item still works, including item reset.",
-			"QuestRoute plays nicely when Questie is loaded. Our world-map and minimap pins hide where Questie is already showing icons for those quests (the route line stays). Our nameplate icons are moved so they don't sit on Questie's, or you can hide ours instead. Selecting a quest in Questie's tracker also sets the NOW step. /qroute questiepins auto|show|hide and /qroute questieplates offset|hide|show. Questie is not required, and Classic coordinates from Questie are never treated as Forever locations.",
+			"When the current step needs a quest item or suggests your hearthstone (or a hearth toy you own), a clickable button appears next to the NOW step with the item's icon, count and cooldown. Click it to use the item without opening your bags. A key bind is in Key Bindings > AddOns > QuestRoute (QuestRoute: use step item). The button is only set up out of combat; changes made during a fight wait until combat ends. /qroute itembutton on||off (on by default); /qroute item still works, including item reset.",
+			"QuestRoute plays nicely when Questie is loaded. Our world-map and minimap pins hide where Questie is already showing icons for those quests (the route line stays). Our nameplate icons are moved so they don't sit on Questie's, or you can hide ours instead. Selecting a quest in Questie's tracker also sets the NOW step. /qroute questiepins auto||show||hide and /qroute questieplates offset||hide||show. Questie is not required, and Classic coordinates from Questie are never treated as Forever locations.",
 		},
 	},
 	{
@@ -250,7 +276,7 @@ Log.releases = {
 		date = "November 28, 2026",
 		notes = {
 			"The guide window now looks like part of the game's own UI. The new default theme, \"native\", draws it with Blizzard's own tooltip frame and border, a gold header in the game's header font, white body text and Blizzard status bars (for your XP, the route's extra XP and each step's progress). It replaces the dark-blue look of 1.9.0.",
-			"If ElvUI is loaded, the window uses ElvUI's own backdrop, border, status-bar texture, font and value colour. If Tukui is loaded, it uses Tukui's media and colours. If neither is loaded, or anything about them cannot be read, it uses Blizzard's look. /qroute skin auto|blizzard|elvui|tukui chooses (auto is the default); /qroute skin shows what is loaded.",
+			"If ElvUI is loaded, the window uses ElvUI's own backdrop, border, status-bar texture, font and value colour. If Tukui is loaded, it uses Tukui's media and colours. If neither is loaded, or anything about them cannot be read, it uses Blizzard's look. /qroute skin auto||blizzard||elvui||tukui chooses (auto is the default); /qroute skin shows what is loaded.",
 			"The window text follows the font your UI uses (and /qroute font sizes are now steps up or down from Blizzard's own sizes); decorative fonts are not used for small text.",
 			"Everything from 1.9.0 stays: the NOW and NEXT sections, compact next lines with \"+ n steps...\", the buttons that appear when the mouse is over the window (now plain gold text buttons: < > Skip Opt - x), the XP bar, the footer and Ctrl + mouse wheel to scale.",
 			"The \"navy\" theme is removed. If you were on navy or the old default (class colours) you are moved to native once. /qroute theme class, blue, dark, horde and parchment are still there and tint Blizzard's frame.",
@@ -346,19 +372,19 @@ Log.releases = {
 		notes = {
 			"Nameplate quest counts are now large and easy to read: bold outlined yellow numbers on a dark backing, with a bigger quest icon to match.",
 			"The icon and count now sit to the right of the health bar and level box, centred on the bar, instead of crowding the top corner of the nameplate.",
-			"Added /qroute plates size small|medium|large (default large). /qroute plates counts still turns the numbers on or off.",
+			"Added /qroute plates size small||medium||large (default large). /qroute plates counts still turns the numbers on or off.",
 		},
 	},
 	{
 		version = "1.7.7",
 		date = "November 14, 2026",
 		notes = {
-			"Quest names in the guide and the Nearby window are now coloured by difficulty, the same grey, green, yellow, orange and red as the game's quest log. QuestRoute asks the game for the colour first. /qroute colors on|off.",
+			"Quest names in the guide and the Nearby window are now coloured by difficulty, the same grey, green, yellow, orange and red as the game's quest log. QuestRoute asks the game for the colour first. /qroute colors on||off.",
 			"Fixed quest progress not updating while you quest: objective counts read during a fight could come back hidden, and the guide kept the blank values. QuestRoute now keeps the last counts it saw, re-reads the quest log the moment combat ends, and refreshes right away when an objective ticks.",
 			"Fixed missing objectives on clients that only report them through the quest log's objective list.",
-			"Nameplate quest icons now also use the game's own answer for whether a mob is part of a quest in your log, show the count next to the icon (3/7), and draw above the nameplate. Collect objectives named after the animal, such as a Plainstrider Beak from an Adult Plainstrider, now match. /qroute plates on|off|counts|status.",
+			"Nameplate quest icons now also use the game's own answer for whether a mob is part of a quest in your log, show the count next to the icon (3/7), and draw above the nameplate. Collect objectives named after the animal, such as a Plainstrider Beak from an Adult Plainstrider, now match. /qroute plates on||off||counts||status.",
 			"If the game's quest lines on mob tooltips are turned off (the showQuestTrackingTooltips setting), /qroute plates and /qroute debug now say so.",
-			"In a town, village or camp, the route now finishes every nearby turn-in and pick-up before it sends you out to the field. A pick-up whose earlier quest is still out in the field waits for it. Field quests keep the easiest-first order. /qroute hub on|off.",
+			"In a town, village or camp, the route now finishes every nearby turn-in and pick-up before it sends you out to the field. A pick-up whose earlier quest is still out in the field waits for it. Field quests keep the easiest-first order. /qroute hub on||off.",
 			"Quests this character already turned in, including ones finished before you installed QuestRoute, are never offered as pick-ups, even where QuestRoute has no data for the quest.",
 			"Quest chains: any one of several earlier quests now unlocks a quest when the data says so, quests that need several earlier quests wait for all of them, and pick-one groups disappear once you finish another quest in the group.",
 			"The arrow no longer points at a flight master or your hearth when you are already closer to the step itself.",
@@ -370,7 +396,7 @@ Log.releases = {
 		notes = {
 			"Walking times now follow the terrain (around cliffs, through tunnels and real zone crossings) when Polestar is installed: QuestRoute asks Polestar's walking router, which started from Shortest Path Forever by Cillian Berragan. Thanks to Polestar (0xFitz) and Cillian Berragan.",
 			"Without Polestar, or where its walking maps have no data, QuestRoute keeps its straight-line estimate as before. No walking maps are bundled, so QuestRoute's size and memory do not change.",
-			"Added /qroute paths on|off|status. The route order (easiest to hardest) is unchanged; only the time estimates and the walk-or-fly choice use the terrain walk.",
+			"Added /qroute paths on||off||status. The route order (easiest to hardest) is unchanged; only the time estimates and the walk-or-fly choice use the terrain walk.",
 		},
 	},
 	{
@@ -405,7 +431,7 @@ Log.releases = {
 			"Fixed an empty quest list in subzones (for example Stonetalon Peak) when the current-zone filter is on. Caves and subzones still count as the parent zone.",
 			"Fixed a quest-log scan that could drop every quest, or leave the window blank, on some clients.",
 			"Quests without location data now show as location unknown instead of disappearing from the list.",
-			"Added /qroute debug, which prints a pasteable count of each route-building stage for bug reports. /qroute debug on|off still toggles extra debug messages.",
+			"Added /qroute debug, which prints a pasteable count of each route-building stage for bug reports. /qroute debug on||off still toggles extra debug messages.",
 		},
 	},
 	{
@@ -458,7 +484,7 @@ Log.releases = {
 		notes = {
 			"The arrow backdrop is fully transparent: only the arrow and its text show.",
 			"Map and minimap pins use the game's own waypoint and quest markers with a step number, not a plain square.",
-			"The guide theme follows your class colour by default. /qroute theme class|blue|dark|horde|parchment to change it.",
+			"The guide theme follows your class colour by default. /qroute theme class||blue||dark||horde||parchment to change it.",
 			"Class quests for other classes are left out of Accept steps and Nearby.",
 			"RestedXP mentions and compatibility are gone.",
 			"Locations come only from the game's map markers or from points this account has learned — never from Classic-era coordinates.",
@@ -472,7 +498,7 @@ Log.releases = {
 		notes = {
 			"QuestRoute is standalone: Questie is not required and is no longer supported.",
 			"Built-in quest data for Horde levels 1–30 (Orc and Troll starts): recommended levels, race and class filters, and dungeon flags. It does not supply locations.",
-			"/qroute data on|off|stats turns that data on or off and shows its size.",
+			"/qroute data on||off||stats turns that data on or off and shows its size.",
 		},
 	},
 	{

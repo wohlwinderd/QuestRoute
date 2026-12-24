@@ -423,6 +423,19 @@ function Data.IsQuestComplete(questID, legacyFlag)
 	return legacyFlag == 1 or legacyFlag == true
 end
 
+-- Failed (timer ran out, escort died): still in the log, but only abandoning it helps.
+function Data.IsQuestFailed(questID, logIndex)
+	if C_QuestLog and C_QuestLog.IsFailed and questID and questID > 0 then
+		local r = safe(C_QuestLog.IsFailed, questID)
+		if r ~= nil and not isSecret(r) then return r == true end
+	end
+	if GetQuestLogTitle and logIndex and logIndex > 0 then
+		local _, _, _, _, _, c = safe(GetQuestLogTitle, logIndex)
+		return num(c) == -1
+	end
+	return false
+end
+
 -- 1.7.7: Forever hides some values in combat (secret values). A quest-log scan that runs
 -- while you are fighting can read blank objective text / counts. Keep the last plain values
 -- per quest objective and mark the scan "stale" so Core re-reads the log when combat ends.
@@ -454,7 +467,7 @@ local function objectivesModern(questID)
 				out[#out + 1] = { text = text, finished = fin == true, have = have, need = need, kind = str(o.type) }
 			end
 		end
-		lastObj[questID] = out
+		if #out > 0 then lastObj[questID] = out end
 	end
 	return out
 end
@@ -481,7 +494,10 @@ local function objectivesFor(qid, logIndex)
 		local m = objectivesModern(qid)
 		if #m > 0 then return m end
 	end
-	return objectivesLegacy(logIndex)
+	local l = objectivesLegacy(logIndex)
+	-- a quest that had objectives a moment ago still has them: read the log again soon
+	if #l == 0 and lastObj[qid] then staleRead = true; return lastObj[qid] end
+	return l
 end
 
 -- True only for a real true/1 flag. Secret values (Midnight-style, also present
@@ -575,6 +591,7 @@ function Data.CollectQuests()
 				level = row.level,
 				logIndex = i,
 				complete = complete,
+				failed = not complete and Data.IsQuestFailed(qid, i) or nil,
 				objectives = objectivesFor(qid, i),
 			}
 		end
@@ -679,7 +696,7 @@ function Data.RememberLog(quests)
 		if not now[id] and Data.IsOnQuest(id) ~= true then log[id] = nil end
 	end
 end
-function Data.ForgetLogQuest(qid) local log = charLog(); if qid then log[qid] = nil end end
+function Data.ForgetLogQuest(qid) local log = charLog(); if qid then log[qid] = nil; lastObj[qid] = nil end end
 
 ---------------------------------------------------------------------------
 -- Locations
@@ -819,6 +836,19 @@ local function candPoints(cands)
 	return out
 end
 
+-- The route is this zone's (a capital and its zone are one area), so a spot here wins over a
+-- nearer or better known one somewhere else.
+local function preferHere(cands, player)
+	if not (ns.Loop and ns.Loop.Enabled() and player and player.zoneID) then return cands end
+	local here, zones = {}, {}
+	for _, c in ipairs(cands) do
+		local z = c.p.zoneID or 0
+		if zones[z] == nil then zones[z] = Data.InCurrentZone({ zoneID = c.p.zoneID, mapID = c.p.mapID }, player) and true or false end
+		if zones[z] then here[#here + 1] = c end
+	end
+	return #here > 0 and here or cands
+end
+
 function Data.ChooseLocation(q, found, player)
 	local blizz = blizzLocation(q, found, player)
 	local qid = q.questID
@@ -830,7 +860,7 @@ function Data.ChooseLocation(q, found, player)
 		local cands = {}
 		addCands(cands, foreverCands(qid, "f"), "forever", wForever)
 		if learned then addCands(cands, ns.Learn.Points(qid, "f"), "learned", countW) end
-		local p, src, areas = Data.PickCluster(cands, player)
+		local p, src, areas = Data.PickCluster(preferHere(cands, player), player)
 		return p, src, areas
 	end
 
@@ -850,6 +880,7 @@ function Data.ChooseLocation(q, found, player)
 			if learned then addCands(cands, ns.Learn.Points(qid, "o", i), "learned", countW, zoneLock) end
 		end
 	end
+	cands = preferHere(cands, player)
 	local p, src, areas = Data.PickCluster(cands, player)
 	if p then return p, src, areas, nil, candPoints(cands) end
 	if blizzP then return blizzP, "game", 1, blizz and blizz.waypoint end
@@ -875,7 +906,7 @@ function Data.Locate(quests, player)
 		local s = {
 			questID = q.questID, title = q.title, header = q.header, level = q.level,
 			complete = q.complete, objectives = q.objectives, logIndex = q.logIndex,
-			stepType = q.complete and "TURNIN" or "DO",
+			stepType = q.complete and "TURNIN" or "DO", failed = q.failed,
 		}
 		s.objText = q.complete and "Turn in" or firstOpenObjective(q) or "In progress"
 		s.colour = ns.XP and ns.XP.Colour(q.level, nil, q.questID) or nil
@@ -1036,16 +1067,38 @@ local function cityPair(a, b)
 	return (ha and Data.SameZone(ha, b)) or (hb and Data.SameZone(hb, a)) or false
 end
 
+-- Inside a dungeon, raid or battleground.
+function Data.InInstance()
+	if not IsInInstance then return false end
+	local inside, kind = safe(IsInInstance)
+	return inside and kind ~= "none" and true or false
+end
+
 function Data.InCurrentZone(s, player)
 	if not s then return false end
 	local pz = player and player.zoneID
+	-- An instance has no map we know, or none at all: only the quests filed under its name
+	-- belong here, not the whole log.
+	if Data.InInstance() and not (pz and ns.Zones and ns.Zones.ForMap and ns.Zones.ForMap(pz)) then
+		local sz, zt = Data.StepZoneID(s, player), Data.PlayerZoneText(player)
+		if pz and sz and sz == pz then return true end
+		return zt and s.header and s.header:lower() == zt:lower() or false
+	end
 	if not pz then return true end -- don't hide anything if we don't know where the player is
 	-- 1.7.11: same when the client can't (yet) tell us what that map is, or it is a
 	-- continent / world map (seen briefly after a login or character switch)
 	local pinfo = Data.GetMapInfo(pz)
-	if not pinfo then return true end
-	local pt = num(pinfo.mapType)
-	if pt and pt < MT.Zone then return true end
+	local pt = pinfo and num(pinfo.mapType)
+	if not pinfo or (pt and pt < MT.Zone) then
+		-- 1.20.0: the map you stand on is unreadable or not a zone (seen in Alterac
+		-- Mountains). When the zone name is one we know, filter by that zone instead of
+		-- letting every quest in the log through; otherwise keep everything (1.7.11).
+		local zt = Data.PlayerZoneText(player)
+		local zi = zt and ns.Zones and ns.Zones.ForName and ns.Zones.ForName(zt)
+		local zid = zi and num(zi.mapID)
+		if not zid or zid == pz then return true end
+		pz = zid
+	end
 	local sz = Data.StepZoneID(s, player)
 	if sz and Data.SameZone(sz, pz) then return true end
 	if sz and cityPair(sz, pz) then return true end

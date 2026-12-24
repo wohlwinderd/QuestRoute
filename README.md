@@ -1,4 +1,4 @@
-# QuestRoute (WoW: Forever) — v1.18.0
+# QuestRoute (WoW: Forever) — v1.21.0
 
 by Raxxiety · [twitch.tv/raxxiety](https://www.twitch.tv/raxxiety)
 
@@ -10,9 +10,17 @@ Built for **World of Warcraft: Forever 1.60.1** (interface `16001`, API checked 
 build 1.60.1.70862 from Nov 7, 2026). Licence: GPL-3.0 (see `LICENSE` and "About the quest
 database").
 
-## New in 1.18.0
+## New in 1.21.0
 
-**Batch order.** The route does every objective in your log first, then every turn-in, then the next pick-ups, then repeats, instead of turning each quest in as soon as it is done. `/qroute batch off` restores the old order. **Footer fix:** the "No quests in this zone" message and the "Suggested:" line no longer draw over the OBJECTIVES header. `/reload` is enough.
+- The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 16 to 21% shorter than with the old order.
+- New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, near your level, class quests first. They join the route when you accept them, never before. Click one to point the arrow at the quest giver, shift-click to skip it. /qroute pickups turns the box off.
+- New: a calmer guide window, the new default look: a dark panel with soft corners, one gold accent, quest icons, and distance, XP and time on one quiet line. /qroute skin blizzard brings the old look back; ElvUI and Tukui keep their own.
+- Fixed quests being suggested that the quest giver does not offer you: profession and reputation requirements are now checked. If the game still does not offer a suggested quest when you talk to its giver, it is dropped until you level up, log in again or it is offered.
+- Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added, about 200 corrected. PvP quests are left out of the route and the suggestions. Zone suggestions count the quests you have left at your level, and only name zones whose level range fits you.
+- Finished objectives no longer attract the route. Group, elite and dungeon objectives wait until your solo quests here are done. So do objectives you have outlevelled, for example after a few levels in dungeons: they are marked 'below your level', and finished ones can still be turned in. Inside a dungeon the route from outside is hidden and comes back when you leave. After a flight, a hearth or a dungeon the route is planned again the moment you arrive. A quest that can only go on in another zone waits at the bottom, marked 'other zone'. So does a failed quest, marked 'failed: abandon it to try again'. You are never sent into the other faction's capital.
+- New: the arrow fades inside a quest's objective area (/qroute arrowfade), the footer says when another zone fits you better, and the first login on a character reads the quests it already turned in (/qroute rescan reads them again).
+- The class-first, tracked-first, town-first and guide-style leg settings now only act in the old route, which also sends you to quests to pick up: Options > Advanced > Old route with pick-up steps, or /qroute accept on. It is switched off once for everyone.
+- Fixed the opacity and font size sliders, which had no visible track or handle; font size changes now reach text already on screen; rows and labels grow with the font and the footer no longer runs into the list. 'Hide low-value steps' no longer makes the next step jump around as you walk. QuestRoute no longer learns a wrong objective spot when the game briefly has no quest counts. New files were added: restart the game fully, /reload is not enough.
 
 ## New in 1.16.2
 
@@ -96,7 +104,7 @@ Show tutorial no longer errors on Forever with `SetTextColor(color [, a])`. Colo
 
 ## New in 1.12.0
 
-The guide now suggests a questing zone from Forever's 1–60 zone level ranges. **Relaxed** (the default) aims about 3 levels below you so kills and turn-ins stay manageable; **Normal** is about 1–2 levels below you or at your level; **Challenging** is at or a little above. `/qroute difficulty relaxed|normal|challenging`, or the Difficulty control in Options. A **Suggested zone** line is shown in the guide footer, and the same target is used when ordering and suggesting quests. Your selected quest still comes first, and class quests still only lead for your class at the right level. Ranges come from Blizzard / Wowhead Forever and the in-game group finder, including Zephras Isle, the Riverglades, Shen'dralas and Mount Hyjal.
+The guide now suggests a questing zone from Forever's 1–60 zone level ranges. **Relaxed** (the default) aims about 3 levels below you so kills and turn-ins stay manageable; **Normal** is about 1–2 levels below you or at your level; **Challenging** is at or a little above. `/qroute difficulty relaxed|normal|challenging`, or the Difficulty control in Options. A **Suggested zone** line is shown in the guide footer, and the same target is used when ordering and suggesting quests. Your selected quest still comes first, and class quests still only lead for your class at the right level. Ranges come from Blizzard / Wowhead Forever and the in-game group finder, including Zephras Isle, the Riverglades, Shen'dralas and Mount Hyjal. Since 1.20.0 the pick itself is the zone with the most quests you have not done yet at your level for your faction (counted from the bundled quest data), with the zone you are in kept while it still has a fair share; the ranges are the fallback.
 
 The options panel is split into tabbed sections so settings are no longer one long clipped list; Show tutorial and Difficulty stay in the header. The changelog and commands pages have section headers and a scroll area that does not clip. Show tutorial is fixed: in 1.11.0 the tour could open off the left of the screen when the guide window was on the left.
 
@@ -434,19 +442,20 @@ See **About the quest database** below for where the data comes from and the lic
 - **Tooltips and nameplates.** Mobs and items you still need show `Needed for: Vile Familiars 4/8`
   (skipped when the game's tooltip already lists the objective), and their nameplates get a small
   quest icon. Both stay silent in instances or wherever the game hides unit identity.
-- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|class|blue|dark|horde|parchment`, `/qroute skin auto|blizzard|elvui|tukui`.
+- **Your log, this zone, one loop.** The route is only the quests in your log for the zone you are in, ordered so the whole walk (objectives and turn-ins) is as short as possible. Take new quests as you turn in and it re-plans.
+- **Pick-up steps are optional.** `/qroute accept on` brings back steps that send you to new quests; `/qroute trips on` then also leads you to the next zone.
+- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|class|blue|dark|horde|parchment`, `/qroute skin auto|clean|blizzard|elvui|tukui`.
 
 ### About the quest database
 
-- **Source (since 1.15.0):** QuestieDB v1.1.11, Forever release
-  (https://github.com/Questie/QuestieDB, tag `v1.1.11`, commit
-  `3544060832c89501431f34cad50f08a036cb137c`, release asset `QuestieDB-1.1.11-Forever.zip`),
+- **Source:** QuestieDB 1.1.15, Forever export (https://github.com/Questie/QuestieDB, commit
+  `8599550e450f1266e2b537492db67f45e3f961b2`, December 21, 2026; since 1.15.0, first from the v1.1.11 Forever release),
   licensed **GPL-3.0**. Authors per QuestieDB: code by Logonz; data by Muehe, TheCrux (BreakBB),
   Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and the other Questie/QuestieDB contributors.
   Only the Forever flavor is used: QuestieDB's own Forever export (`tools/export-forever.lua
   --include-authored`), its Forever zone tables (`support/Forever/Zones`) and Forever map
   bounds. No Era, TBC, Wrath or other flavor inputs, and no Classic fallbacks.
-- **What is bundled** (`Data/QDB_*.lua`, generated by `tools/gen_questiedb.lua`): quest IDs,
+- **What is bundled** (`Data/QDB_*.lua`, generated by `tools/gen_questiedb.py`): quest IDs,
   names, quest and minimum levels, race/class masks, prerequisites (`preQuestSingle`,
   `preQuestGroup`, `exclusiveTo`), giver and turn-in NPCs/objects with up to four positions each,
   objective NPCs/objects/items and explore areas with their spawn positions clustered (radius 3%
@@ -540,7 +549,7 @@ then start the game again. `/reload` does **not** load files that are new to the
 | `/qroute auto accept on/off`, `auto turnin on/off`, `auto off` | automation |
 | `/qroute bypass shift/ctrl/alt` | key that pauses automation |
 | `/qroute item on/off/reset` | quest item button |
-| `/qroute accept on/off` | show or hide Accept steps |
+| `/qroute accept on/off` | add steps that send you to quests to pick up (off by default) |
 | `/qroute track on/off` | also use Blizzard's built-in quest tracking marker |
 | `/qroute dungeon on/off` | include dungeon and raid quests (off by default) |
 | `/qroute zone on/off` | only show quests in your current zone (on by default) |
@@ -555,7 +564,7 @@ then start the game again. `/reload` does **not** load files that are new to the
 | `/qroute hearth`, `/qroute hearth here` | show / set your hearthstone spot (also learned when you bind) |
 | `/qroute xp on/off`, `/qroute lowvalue hide/show` | XP and time line, low-value steps |
 | `/qroute tips on/off`, `/qroute plates on/off` | tooltip lines, nameplate icons |
-| `/qroute compact`, `font 8-16`, `theme class/blue/dark/horde/parchment` | window look |
+| `/qroute compact`, `font 8-16`, `theme native/class/blue/dark/horde/parchment` | window look |
 | `/qroute history clear`, `/qroute poi`, `/qroute debug` | misc |
 
 ## How the route is built

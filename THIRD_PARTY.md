@@ -7,24 +7,27 @@ cover data that is bundled inside QuestRoute.
 ## QuestieDB (Forever)
 
 - Project: https://github.com/Questie/QuestieDB
-- Release used: **v1.1.11** (Forever), tag `v1.1.11`, commit
-  `3544060832c89501431f34cad50f08a036cb137c`; release asset `QuestieDB-1.1.11-Forever.zip`
-  (sha256 `9979b01bb91ea430cd3492736a271608dab6021102e54c887b5112a2c382fc4f`, published
-  December 6, 2026).
+- Data used (since QuestRoute 1.20.0): QuestieDB **1.1.15**, commit
+  `8599550e450f1266e2b537492db67f45e3f961b2` (December 21, 2026), Forever export.
+  Earlier: v1.1.11 (tag `v1.1.11`, commit `3544060832c89501431f34cad50f08a036cb137c`, release
+  asset `QuestieDB-1.1.11-Forever.zip`, December 6, 2026), then 1.1.15 at commit
+  `8495a119bb78f3eddcffe5d4557794247396566b` (December 15, 2026).
 - Authors (from the QuestieDB TOC): code by Logonz; data by Muehe, TheCrux (BreakBB),
   Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and everyone else who contributed to
   Questie and QuestieDB.
 - Licence: GNU General Public License v3.0. QuestRoute is GPL-3.0 as well; the full licence
   text is in `LICENSE`.
 - What is bundled (`Data/QDB_Quest.lua`, `Data/QDB_NPC.lua`, `Data/QDB_Obj.lua`,
-  `Data/QDB_Item.lua`): a compact conversion of QuestieDB's Forever export
+  `Data/QDB_Item.lua`, and `Data/QDB_Req.lua` with profession and reputation
+  requirements from QuestieDB 1.1.15): a compact conversion of QuestieDB's Forever export
   (`tools/export-forever.lua --include-authored`: Forever quest, NPC, object and item
   databases), converted to Forever uiMap coordinates with QuestieDB's
-  `support/Forever/Zones` tables, plus Forever quest XP (`xpDB-traces.lua`). Spawns are
-  clustered and capped; quest text is not included. The generator is
-  `tools/gen_questiedb.lua` (QuestRoute, GPL-3.0).
+  `support/Forever/Zones` tables, plus Forever quest XP (`xpDB-traces.lua`, then
+  `xpDB-classic.lua` from `support/Forever/QuestXP`). Spawns are clustered and capped; quest
+  text is not included. The generator is `tools/gen_questiedb.py` (QuestRoute, GPL-3.0; a
+  development tool, not part of the addon download).
 - Older layer, still bundled: `Data/Forever_*.lua` from QuestieDB v1.1.3 Forever traces and
-  authored fixes (used only for quests the v1.1.11 data does not have).
+  authored fixes (used only for quests the QuestieDB data above does not have).
 - Only Forever-flavor data is used; no Era/TBC/Wrath/other flavor inputs.
 - Changes: QuestRoute re-encodes the data (field selection, clustering, string packing). It is
   not the QuestieDB database format and is not loaded by, or loaded from, QuestieDB.

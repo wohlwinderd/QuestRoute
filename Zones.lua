@@ -390,8 +390,78 @@ function Zones.Score(z, target, opts)
 	return score
 end
 
+-- 1.20.0: which zone has the most quests left for you. Built once from the bundled QuestieDB
+-- data (ns.QDBQuest): per zone, every solo quest's level and faction (class quests, dungeon
+-- quests, PvP quests and unused <NYI> records left out). Counted per suggestion: quests from 3 levels
+-- below you to the Difficulty's top (as PICK UP HERE), open to your faction, not yet turned
+-- in by this character.
+local zoneQuests -- [mapID] = { qid1, level1, side1, giver1, qid2, ... } (side: 1 Alliance, 2 Horde, 3 both)
+local function hasBit(v, b) return math.floor(v / b) % 2 == 1 end
+local function sideOf(r)
+	r = tonumber(r)
+	if not r or r <= 0 then return 3 end
+	local low, high = r % 256, math.floor(r / 4294967296) % 4
+	local a = hasBit(low, 1) or hasBit(low, 4) or hasBit(low, 8) or hasBit(low, 64) or high % 2 == 1
+	local h = hasBit(low, 2) or hasBit(low, 16) or hasBit(low, 32) or hasBit(low, 128) or high >= 2
+	if a and h then return 3 end
+	return a and 1 or h and 2 or 3
+end
+local function buildZoneQuests()
+	zoneQuests = {}
+	for qid, raw in pairs(ns.QDBQuest or {}) do
+		if type(raw) == "string" and raw:sub(1, 1) ~= "<" and not raw:find("\tc=") and not raw:find("\td=") and not raw:find("\tpv=") then
+			local z, l = tonumber(raw:match("\tz=(%d+)")), tonumber(raw:match("\tl=(%d+)"))
+			-- of quests that exclude each other (pick one), only the lowest id counts
+			local x, alt = raw:match("\tx=([%d,]+)"), false
+			if x then for id in x:gmatch("%d+") do if tonumber(id) < qid then alt = true end end end
+			if z and l and not alt then
+				local t = zoneQuests[z]
+				if not t then t = {}; zoneQuests[z] = t end
+				local giver = tonumber(raw:match("\tsn=(%d+)")) or -(tonumber(raw:match("\tso=(%d+)")) or 0)
+				t[#t + 1] = qid; t[#t + 1] = l; t[#t + 1] = sideOf(raw:match("\tr=(%d+)")); t[#t + 1] = giver
+			end
+		end
+	end
+end
+Zones._sideOf = sideOf
+function Zones.QuestsLeft(mapID, lo, hi, faction)
+	if not mapID then return 0 end
+	if not zoneQuests then buildZoneQuests() end
+	local t = zoneQuests[mapID]
+	if not t then return 0 end
+	local want = faction == "Alliance" and 1 or faction == "Horde" and 2 or 3
+	local DB = ns.QuestDB
+	local n, per = 0, {}
+	for i = 1, #t, 4 do
+		local l, side, giver = t[i + 1], t[i + 2], t[i + 3]
+		if l >= lo and l <= hi and (want == 3 or side == 3 or side == want) then
+			-- one NPC handing out a long series (event missions) counts for a few quests only
+			local c = per[giver] or 0
+			if (giver == 0 or c < Zones.PER_GIVER) and not (DB and DB.IsDone and DB.IsDone(t[i])) then
+				n = n + 1; per[giver] = c + 1
+			end
+		end
+	end
+	return n
+end
+-- the level window counted: as PICK UP HERE (3 below you up to the Difficulty's top)
+function Zones.QuestWindow(lvl, difficulty)
+	local below = tonumber(QuestRouteDB and QuestRouteDB.pickupBelow) or 3
+	local above = tonumber(QuestRouteDB and QuestRouteDB.pickupMaxAbove)
+	if not above then
+		local d = Zones.Normalize(difficulty) or Zones.GetDifficulty()
+		above = (ns.PICKUP_ABOVE and ns.PICKUP_ABOVE[d]) or ({ relaxed = 0, normal = 1, challenging = 2 })[d] or 0
+	end
+	return lvl - below, lvl + above
+end
+Zones.OTHER_CONTINENT = 0.75 -- quests in a zone on another continent count this much
+Zones.PER_GIVER = 4    -- at most this many quests counted per quest giver
+Zones.STAY_SHARE = 0.6 -- the zone you are in stays the pick while it has this share of the best's quests
+Zones.MIN_LEFT = 5     -- fewer quests left than this: the zone is not worth a trip (or a stay)
+
 local suggestMemo, suggestN = {}, 0
 Zones._suggestMemo = suggestMemo
+function Zones.InvalidateSuggest() wipe(suggestMemo); suggestN = 0 end
 function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 	local target = Zones.TargetLevel(playerLevel, difficulty)
 	local lvl = Zones.PlayerLevel(playerLevel)
@@ -401,9 +471,45 @@ function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 	-- Same inputs, same answer: QuestScore asks once per pick-up it sorts.
 	local key = tostring(target) .. ":" .. tostring(lvl) .. ":" .. tostring(fac) .. ":" .. tostring(mid) .. ":" .. tostring(startMap)
 	local memo = suggestMemo[key]
-	if memo then return memo[1], target, memo[2] end
+	if memo then return memo[1], target, memo[2], memo[3] end
+	-- By quests left for you (the bundled data); the zone you are in stays the pick while it
+	-- still has a fair share of the best zone's quests (no hopping for one or two quests).
+	if ns.QDBQuest then
+		local lo, hi = Zones.QuestWindow(lvl, difficulty)
+		local cur = mid and Zones.ForMap(mid)
+		local home = startMap and Zones.ForMap(startMap)
+		local myCont = (cur and cur.continent) or (home and home.continent)
+		local top, topN, topW, curN
+		for _, z in ipairs(Zones.List()) do
+			-- Zephras Isle is the Skyborne starting island: suggested only to Skyborne or there
+			-- never a zone you have outlevelled, nor one that starts above you
+			local okZ = z.mapID and z.confidence ~= "unverified" and Zones.Contains(z, lvl)
+				and (z.mapID ~= 2521 or startMap == 2521 or (cur and cur.mapID == 2521))
+			if okZ then
+				local n = Zones.QuestsLeft(z.mapID, lo, hi, fac)
+				if cur and cur.mapID == z.mapID then curN = n end
+				-- a boat or zeppelin away is worth it only for clearly more quests; your own
+				-- starting zone first while you are low level
+				local w = n
+				if myCont and z.continent and z.continent ~= myCont then w = w * Zones.OTHER_CONTINENT end
+				if startMap == z.mapID then
+					if lvl <= 10 then w = w * 3 elseif lvl <= 12 then w = w * 1.5 end
+				end
+				if not topW or w > topW then top, topN, topW = z, n, w end
+			end
+		end
+		if top and topN >= Zones.MIN_LEFT then
+			local pick, pickN = top, topN
+			if cur and curN and curN >= Zones.MIN_LEFT and curN >= topN * Zones.STAY_SHARE then pick, pickN = cur, curN end
+			suggestN = suggestN + 1
+			if suggestN > 64 then wipe(suggestMemo); suggestN = 0 end
+			suggestMemo[key] = { pick, 100 + pickN, pickN }
+			return pick, target, 100 + pickN, pickN
+		end
+	end
+	-- No data (or nothing left at your level anywhere): by the zones' level ranges.
 	local best, bestScore
-	local function consider(allowUnverified)
+	local function consider(allowUnverified, inRange)
 		best, bestScore = nil, nil
 		for _, z in ipairs(Zones.List()) do
 			local s = Zones.Score(z, target, {
@@ -413,12 +519,14 @@ function Zones.Suggest(playerLevel, faction, difficulty, mapID)
 				allowUnverified = allowUnverified,
 				playerLevel = lvl,
 			})
-			if s and (not bestScore or s > bestScore) then
+			if s and (not inRange or Zones.Contains(z, lvl)) and (not bestScore or s > bestScore) then
 				best, bestScore = z, s
 			end
 		end
 	end
-	consider(false)
+	consider(false, true)
+	if not best then consider(true, true) end
+	if not best then consider(false) end
 	if not best then consider(true) end
 	suggestN = suggestN + 1
 	if suggestN > 64 then wipe(suggestMemo); suggestN = 0 end
@@ -431,12 +539,57 @@ function Zones.Format(z)
 	return string.format("%s (%d-%d)", z.name, z.min, z.max)
 end
 
+-- "Duskwood (18-34) · 27 quests" when the count is known
+function Zones.FormatLeft(z, n)
+	if not z then return "" end
+	if n and n > 0 then return string.format("%s · %d quest%s", Zones.Format(z), n, n == 1 and "" or "s") end
+	return Zones.Format(z)
+end
+
 function Zones.Line(playerLevel, faction, difficulty, mapID)
-	local z, target = Zones.Suggest(playerLevel, faction, difficulty, mapID)
+	local z, target, _, n = Zones.Suggest(playerLevel, faction, difficulty, mapID)
 	if not z then return "" end
 	local info = Zones.Info(difficulty)
 	local label = info and info.label or "Relaxed"
-	return string.format("Suggested: %s  ·  %s", Zones.Format(z), label), z, target
+	return string.format("Suggested: %s  ·  %s", Zones.FormatLeft(z, n), label), z, target
+end
+
+-- 1.20.0: zone advice. Says something only when it matters: you have outlevelled the zone
+-- you are in, or another zone fits your level clearly better (it beats this zone even after
+-- the zone you stand in gets its +25). Worked out again when your level, your zone or the
+-- difficulty changes, when you reach a quest hub (Core forces it), and otherwise at most
+-- every ADVICE_SECS. Returns the line, or nil when the zone you are in is fine.
+Zones.ADVICE_SECS = 300
+local advice = { t = -1e9, key = nil, line = nil }
+function Zones.ResetAdvice() advice.t, advice.key, advice.line = -1e9, nil, nil end
+function Zones.AdviceLine(force)
+	if ns.Data and ns.Data.InInstance and ns.Data.InInstance() then return nil end
+	local now = (GetTime and num(safe(GetTime))) or 0
+	local lvl = Zones.PlayerLevel()
+	local mid = Zones.PlayerMap()
+	local cur = mid and Zones.ForMap(mid)
+	local diff = Zones.GetDifficulty()
+	local key = tostring(lvl) .. ":" .. tostring(cur and cur.mapID) .. ":" .. tostring(diff)
+	if not force and advice.key == key and now - advice.t < Zones.ADVICE_SECS then return advice.line end
+	advice.t, advice.key = now, key
+	local best, _, _, n = Zones.Suggest(lvl, nil, diff, mid)
+	local line
+	if best and not (cur and cur.mapID and best.mapID and sameZone(best.mapID, cur.mapID)) then
+		local left
+		if cur and cur.mapID and ns.QDBQuest then
+			local lo, hi = Zones.QuestWindow(lvl, diff)
+			left = Zones.QuestsLeft(cur.mapID, lo, hi, Zones.PlayerFaction())
+		end
+		if cur and ((cur.max and lvl > cur.max) or (left and left < Zones.MIN_LEFT)) then
+			line = "Outlevelled here · try " .. Zones.FormatLeft(best, n)
+		elseif cur then
+			line = "Better for your level: " .. Zones.FormatLeft(best, n)
+		else
+			line = "Suggested: " .. Zones.FormatLeft(best, n)
+		end
+	end
+	advice.line = line
+	return line
 end
 
 -- Used when sorting nearby / discovered pick-ups. Higher is better.

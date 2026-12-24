@@ -119,7 +119,7 @@ function Discover.Candidates(player, inLog, opts)
 		if ns.Steps and ns.Steps.IsSkipped({ stepType = "ACCEPT", questID = qid }) then return end
 		-- Class, race, faction, level and prerequisites: current character only, including
 		-- pickups stored in the account-wide learned cache. Works with the built-in data off.
-		if ns.QuestDB and ns.QuestDB.CanTake and not ns.QuestDB.CanTake(qid, level) then return end
+		if ns.QuestDB and ns.QuestDB.CanTake and not ns.QuestDB.CanTake(qid, level, source == "game") then return end
 		-- 1.15.2: a class lead-in handed on at its turn-in NPC to a class quest that is red
 		-- for you (Speak with Thun'grim -> Brutal Armor, level 30) is held back.
 		local DB = ns.QuestDB
@@ -127,6 +127,8 @@ function Discover.Candidates(player, inLog, opts)
 			local h = ns.Forever.HandoffLevel(qid)
 			if h and h >= level + 5 then return end
 		end
+		-- PvP quests (battlemasters and PvP givers in the cities) are never suggested.
+		if DB and DB.IsPvP and DB.IsPvP(qid) then return end
 		-- Dungeon/raid pick-ups stay off the list unless the player turned that toggle on.
 		if ns.XP and ns.XP.IsInstanceQuest and ns.XP.IsInstanceQuest(qid) and not (QuestRouteDB and QuestRouteDB.showDungeon) then
 			return

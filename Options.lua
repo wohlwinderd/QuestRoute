@@ -51,18 +51,14 @@ local SECTIONS = {
 		title = "Quests & Routing",
 		blurb = "What the guide suggests, and in what order. Includes the difficulty setting and suggested zone.",
 		checks = {
-			{ "acceptSteps", "Accept steps for nearby quests", "Uses the game's quest-offer map data for your zone." },
+			{ "pickupSuggest", "Show quests to pick up here", "The PICK UP HERE box lists quests offered around you. They join the route when you accept them, never before. /qroute pickups", function() ns.RequestUpdate(0, true) end },
 			{ "discover", "Find quests to pick up nearby", "Game offers and learned givers. /qroute nearby" },
 			{ "track", "Track the current step", "Also super-tracks the quest with the built-in on-screen marker." },
 			{ "zoneFilter", "Only show quests in this zone", "Uses the zone-level map, so caves and subzones count as the parent zone. /qroute zone" },
 			{ "showDungeon", "Include dungeon and raid quests", "Off by default. Open-world turn-ins of a dungeon-flagged quest (for example a talk in town) still appear." },
 			{ "showRed", "Include red (too hard) quests" },
 			{ "hideLowValue", "Hide low-value steps", "Poor XP for the time. Turn-ins are never hidden." },
-			{ "batch", "Objectives first, then turn-ins, then pick-ups", "Do every objective in your log, then turn everything in, then pick up the next quests, then repeat. Off turns each quest in as soon as it is done. /qroute batch", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
-			{ "legs", "Guide-style legs", "Plan hub by hub: pick up everything at a quest hub, do the area's objectives in one loop, then turn in. The current step only changes when you make progress or leave the area. /qroute legs", function() if ns.Legs then ns.Legs.Reset() end ns.RequestUpdate(0, true) end },
-			{ "hubFirst", "Finish town turn-ins first", "In a town or quest hub, every nearby turn-in and pick-up comes before field quests. /qroute hub", function() ns.RequestUpdate(0, true) end },
-			{ "classFirst", "Class quests first", "Quests for your class lead the route when their next step is in your zone and you are the level for them. In a town they go first among the town's steps; never another class's quests. /qroute classfirst", function() ns.RequestUpdate(0, true) end },
-			{ "objAll", "List every quest, not just tracked ones", "Applies when the objective tracker is set to QuestRoute. Off lists only quests on the game's watch list. /qroute objectives all|watched", function() ns.UI.Refresh(true) end },
+			{ "objAll", "List every quest, not just tracked ones", "Applies when the objective tracker is set to QuestRoute. Off lists only quests on the game's watch list. /qroute objectives all||watched", function() ns.UI.Refresh(true) end },
 			{ "selectFirst", "Selected quest first", "Selecting a quest in the quest log, the objective tracker, or Questie's tracker makes that quest the NOW step, even if it is in another zone. /qroute selectfirst", function() ns.RequestUpdate(0, true) end },
 		},
 	},
@@ -93,6 +89,7 @@ local SECTIONS = {
 		checks = {
 			{ "useQuestDB", "Use built-in quest data (levels, class/race, dungeon flags)", "Levels, class/race filters and dungeon flags. Does not supply locations. Locations come only from the game's map markers and from what you've learned in game. /qroute data" },
 			{ "learn", "Learn quest locations as I play", "Account-wide. /qroute learn export to share." },
+			{ "acceptSteps", "Old route with pick-up steps", "Off (recommended): the route is only the quests in your log for this zone, in the shortest loop. On: the older route, which also sends you to quests you could pick up. /qroute accept", function() ns.ResetPlans() ns.RequestUpdate(0, true) end },
 			{ "travel", "Suggest flight paths and hearthstone", "Uses flight masters you have visited and your hearthstone cooldown." },
 		},
 	},
@@ -605,7 +602,7 @@ local function layoutOptions(p)
 		local show = (activeSection == "quests")
 		if show and ns.Zones and ns.Zones.Line then
 			local line = ns.Zones.Line()
-			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed|normal|challenging)") or "Suggested zone depends on your level, faction and difficulty.")
+			p.suggestNote:SetText(line ~= "" and (line .. "  (/qroute difficulty relaxed||normal||challenging)") or "Suggested zone depends on your level, faction and difficulty.")
 		else
 			p.suggestNote:SetText("")
 		end
@@ -633,6 +630,22 @@ local function layoutOptions(p)
 			y = y + 22
 		elseif p.skippedBtn.Hide then
 			p.skippedBtn:Hide()
+		end
+	end
+	if p.refreshBtn then
+		local show = (activeSection == "quests")
+		if p.refreshBtn.ClearAllPoints then p.refreshBtn:ClearAllPoints() end
+		if show then
+			p.refreshBtn:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, -y)
+			if p.refreshBtn.Show then p.refreshBtn:Show() end
+			if p.refreshNote then
+				if p.refreshNote.ClearAllPoints then p.refreshNote:ClearAllPoints() end
+				p.refreshNote:SetPoint("LEFT", p.refreshBtn, "RIGHT", 8, 0)
+			end
+			y = y + 24
+		else
+			if p.refreshBtn.Hide then p.refreshBtn:Hide() end
+			if p.refreshNote and p.refreshNote.Hide then p.refreshNote:Hide() end
 		end
 	end
 	if p.objTrackerLabel then
@@ -860,7 +873,7 @@ local function build()
 	diff:SetScript("OnEnter", function(self)
 		local info = ns.Zones and ns.Zones.Info and ns.Zones.Info()
 		local tip = (info and info.desc) or ""
-		tip = tip .. " Click to cycle Relaxed, Normal and Challenging. /qroute difficulty relaxed|normal|challenging"
+		tip = tip .. " Click to cycle Relaxed, Normal and Challenging. /qroute difficulty relaxed||normal||challenging"
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(tip, 1, 1, 1, 1, true)
 		GameTooltip:Show()
@@ -922,6 +935,35 @@ local function build()
 	skipped:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 	panel.skippedBtn = skipped
+	-- 1.17.3: "Refresh route" button (Quests tab). Same as /qroute refresh.
+	local refresh = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+	if refresh.EnableMouse then refresh:EnableMouse(true) end
+	if refresh.RegisterForClicks then pcall(refresh.RegisterForClicks, refresh, "LeftButtonUp") end
+	refresh:SetSize(170, 20)
+	local rl = rawget(refresh, "Text") or rawget(refresh, "text") or refresh:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	refresh.Text, refresh._label = rl, rl
+	if rl.SetText then rl:SetText("Refresh route") end
+	if rl.SetPoint and not rawget(refresh, "Text") then rl:SetPoint("CENTER") end
+	local refreshNote = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	refreshNote:SetText("")
+	refreshNote:SetJustifyH("LEFT")
+	refreshNote:Hide()
+	panel.refreshNote = refreshNote
+	refresh:SetScript("OnClick", function()
+		if ns.ResetSession then ns.ResetSession() end
+		if ns.RequestUpdate then ns.RequestUpdate(0, true) end
+		if refreshNote.SetText then refreshNote:SetText("Route refreshed. Completed quests were read again.") end
+		if refreshNote.Show then refreshNote:Show() end
+		local p_ = print_ or function(m) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100QuestRoute:|r " .. m) end end
+		p_("route recalculated (caches cleared).")
+	end)
+	refresh:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Clear what QuestRoute remembers this session, read your completed quests again and recalculate the route. Use it if a quest you already finished, or one you cannot take, shows up, or right after login if completed quests were slow to load. /qroute refresh", 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	refresh:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	panel.refreshBtn = refresh
 
 	-- Objective tracker: QuestRoute / Blizzard (radio pair, not a dropdown).
 	local trackLabel = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -973,6 +1015,14 @@ local function build()
 		if sl.SetValueStep then sl:SetValueStep(step) end
 		if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
 		if sl.SetHeight then sl:SetHeight(16) end
+		-- the track and the handle (a bare slider has neither)
+		local track = sl:CreateTexture(nil, "BACKGROUND")
+		track:SetPoint("LEFT", 0, 0); track:SetPoint("RIGHT", 0, 0); track:SetHeight(4)
+		ns.Compat.SetColorTexture(track, 1, 1, 1, 0.25)
+		local thumb = sl:CreateTexture(nil, "ARTWORK")
+		thumb:SetSize(8, 14)
+		ns.Compat.SetColorTexture(thumb, 1, 0.82, 0, 1)
+		if sl.SetThumbTexture then sl:SetThumbTexture(thumb) end
 		-- Hide the template's Low/High labels if present.
 		-- rawget: the test harness (and some clients) return a dummy function
 		-- for any missing field, and indexing that function errors.
@@ -1067,17 +1117,17 @@ local function build()
 	local extra = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if extra.SetWordWrap then extra:SetWordWrap(true) end
 	extra:SetJustifyH("LEFT")
-	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green|yellow.  Difficulty: /qroute difficulty relaxed|normal|challenging.  Look: /qroute font 8-16, /qroute theme native|class|blue|dark|horde|parchment, /qroute skin auto|blizzard|elvui|tukui.")
+	extra:SetText("Commands and changelog: /qroute commands, /qroute changelog, or the pages under QuestRoute.  Level filter: /qroute filter green||yellow.  Difficulty: /qroute difficulty relaxed||normal||challenging.  Look: /qroute font 8-16, /qroute theme native||class||blue||dark||horde||parchment, /qroute skin auto||clean||blizzard||elvui||tukui.")
 	panel.extra = extra
 	local note = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if note.SetWordWrap then note:SetWordWrap(true) end
 	note:SetJustifyH("LEFT")
-	note:SetText("Bypass key for auto accept / turn-in: /qroute bypass shift|ctrl|alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute.")
+	note:SetText("Bypass key for auto accept / turn-in: /qroute bypass shift||ctrl||alt.  Keybinds: Esc > Options > Key Bindings > AddOns > QuestRoute.")
 	panel.note = note
 	local credits = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	if credits.SetWordWrap then credits:SetWordWrap(true) end
 	credits:SetJustifyH("LEFT")
-	credits:SetText("Quest data (levels, requirements, givers, turn-ins and objective areas) comes from QuestieDB 1.1.11 Forever by the QuestieDB/Questie contributors (GPLv3), bundled; no other addon is needed. Travel times and the flight/boat network come from Shortest Path Forever (GPL-3.0-or-later; wago.tools DB2 and CMaNGOS classic-db) with InFlight flight durations (MIT). Terrain walking times use an installed Polestar (GPL-3.0-or-later; walking router started from Shortest Path Forever by Cillian Berragan). QuestRoute is a standalone addon and is not affiliated with those projects.")
+	credits:SetText("Quest data (levels, requirements, givers, turn-ins and objective areas) comes from QuestieDB (Forever, December 21, 2026) by the QuestieDB/Questie contributors (GPLv3), bundled; no other addon is needed. Travel times and the flight/boat network come from Shortest Path Forever (GPL-3.0-or-later; wago.tools DB2 and CMaNGOS classic-db) with InFlight flight durations (MIT). Terrain walking times use an installed Polestar (GPL-3.0-or-later; walking router started from Shortest Path Forever by Cillian Berragan). QuestRoute is a standalone addon and is not affiliated with those projects.")
 	panel.credits = credits
 
 	local function relayout()
