@@ -467,7 +467,7 @@ local function objectivesModern(questID)
 				out[#out + 1] = { text = text, finished = fin == true, have = have, need = need, kind = str(o.type) }
 			end
 		end
-		lastObj[questID] = out
+		if #out > 0 then lastObj[questID] = out end
 	end
 	return out
 end
@@ -494,7 +494,10 @@ local function objectivesFor(qid, logIndex)
 		local m = objectivesModern(qid)
 		if #m > 0 then return m end
 	end
-	return objectivesLegacy(logIndex)
+	local l = objectivesLegacy(logIndex)
+	-- a quest that had objectives a moment ago still has them: read the log again soon
+	if #l == 0 and lastObj[qid] then staleRead = true; return lastObj[qid] end
+	return l
 end
 
 -- True only for a real true/1 flag. Secret values (Midnight-style, also present
@@ -693,7 +696,7 @@ function Data.RememberLog(quests)
 		if not now[id] and Data.IsOnQuest(id) ~= true then log[id] = nil end
 	end
 end
-function Data.ForgetLogQuest(qid) local log = charLog(); if qid then log[qid] = nil end end
+function Data.ForgetLogQuest(qid) local log = charLog(); if qid then log[qid] = nil; lastObj[qid] = nil end end
 
 ---------------------------------------------------------------------------
 -- Locations

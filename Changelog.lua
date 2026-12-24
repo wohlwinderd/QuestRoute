@@ -37,7 +37,7 @@ Log.releases = {
 		version = "1.21.0",
 		date = "December 23, 2026",
 		notes = {
-			"The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 17 to 21% shorter than with the old order.",
+			"The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 16 to 21% shorter than with the old order.",
 			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, near your level, class quests first. They join the route when you accept them, never before. Click one to point the arrow at the quest giver, shift-click to skip it. /qroute pickups turns the box off.",
 			"New: a calmer guide window, the new default look: a dark panel with soft corners, one gold accent, quest icons, and distance, XP and time on one quiet line. /qroute skin blizzard brings the old look back; ElvUI and Tukui keep their own.",
 			"Fixed quests being suggested that the quest giver does not offer you: profession and reputation requirements are now checked. If the game still does not offer a suggested quest when you talk to its giver, it is dropped until you level up, log in again or it is offered.",

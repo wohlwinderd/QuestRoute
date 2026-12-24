@@ -120,6 +120,8 @@ outside shows inside the dungeon.
 `--flaky` makes the game return nothing, too little or errors for a moment (13 kinds) and fails
 quests; the route has to come back as it was. `--settings` changes options at random, the old
 route included. `--foreign` gives every zone another name, as on a client in another language.
+`--fine` updates every 40 yards of a walk (about ten times as many checks), `--hidelow` turns on
+"Hide low-value steps".
 
 ## One zone, quests already in the log (`zones.lua`)
 

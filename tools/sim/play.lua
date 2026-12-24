@@ -3,7 +3,7 @@
 -- it turns in, and when the zone is done goes to the zone most of its log is for, else to a
 -- quest giver on the map, else to the suggested zone.
 --   luajit tools/sim/play.lua RACE CLASS [maxLevel] [--seed=N] [--trace] [--noui] [--now] [--chaos] [--dungeons]
---        [--flaky] [--settings] [--foreign] [--hidelow]
+--        [--flaky] [--settings] [--foreign] [--hidelow] [--fine]
 -- --flaky: the game returns nothing, too little or errors for a moment, quests fail; the route
 -- has to come back as it was. --settings: changes options at random. --foreign: a client in
 -- another language (every zone name differs from the bundled English ones).
@@ -137,9 +137,11 @@ local function walk(s)
 	local target, at = { mapID = s.mapID, x = s.x, y = s.y }, { mapID = W.pos.mapID, x = W.pos.x, y = W.pos.y }
 	local d = yards(at, target)
 	if d and d > 60 and d < 4000 and at.mapID == target.mapID then
-		for i = 1, 3 do
-			W.pos = { mapID = at.mapID, x = at.x + (target.x - at.x) * i / 4, y = at.y + (target.y - at.y) * i / 4 }
-			W.time = W.time + d / 28
+		local parts = opt.fine and math.max(4, math.ceil(d / 40)) or 4 -- --fine: an update every 40 yd
+		for i = 1, parts - 1 do
+			W.pos = { mapID = at.mapID, x = at.x + (target.x - at.x) * i / parts, y = at.y + (target.y - at.y) * i / parts }
+			W.time = W.time + d / 7 / parts
+			if opt.fine then frames(5) end
 			local st = update()
 			local n = st and st.route[1]
 			if n and key(n) ~= key(s) and ns.Loop.Enabled() then
@@ -289,7 +291,7 @@ local function dungeonTrip(levels)
 		if x.stepType == "DO" and colour(x) == "grey" then grey = grey + 1 end
 	end
 	if grey > 0 then did.greyTrips = (did.greyTrips or 0) + 1 end
-	for id, x in pairs(had) do if not opt.settings and W.log[id] and not now[id] then problem("quest lost from the route after a dungeon trip", name(x)) end end
+	for id, x in pairs(had) do if not opt.settings and not QuestRouteDB.hideLowValue and W.log[id] and not now[id] then problem("quest lost from the route after a dungeon trip", name(x)) end end
 	if s and s.stepType == "DO" and colour(s) == "grey" and better then problem("back from a dungeon: a grey quest leads", string.format("%s (%d) before %s (%d)", name(s), s.level or 0, name(better), better.level or 0)) end
 	for _, x in ipairs(st.pickups or {}) do if (x.level or 0) < W.level - 3 and not x.classQuest then problem("back from a dungeon: box offers a low quest", name(x) .. " (" .. tostring(x.level) .. ")") end end
 	local z, line = ns.Zones.ForMap(W.pos.mapID), ns.Zones.AdviceLine()
