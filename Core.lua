@@ -317,6 +317,15 @@ function ns.Recompute()
 		if QuestRouteDB.zoneFilter ~= false and Data.FilterByZone then
 			stops, unknown, zoneHidden = Data.FilterByZone(stops, unknown, player)
 		end
+		-- 1.20.0: a quest only highlighted in the quest log (the log selects one on its own when
+		-- it opens, and selects whatever you read) does not pull the route into another zone:
+		-- out of this zone it is no pick. A tracker or map click (an explicit pick) still is.
+		if keepID and QuestRouteDB.zoneFilter ~= false and ns.Select.Source and ns.Select.Source() == "log" then
+			local here_ = false
+			for _, s in ipairs(stops) do if s.questID == keepID then here_ = true; break end end
+			for _, s in ipairs(unknown) do if here_ then break end; if s.questID == keepID then here_ = true end end
+			if not here_ then keepID = nil end
+		end
 		if keepID then
 			-- Prefer a located stop; fall back to the unknown list (no coords).
 			local before = #stops

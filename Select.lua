@@ -98,7 +98,14 @@ function Select.OnQuestGone(qid)
 	if qid and userPick == qid then Select.Clear("gone") end
 end
 
+-- The quest log and map select a quest on their own when they open; such a selection is
+-- not a pick. Selections within LOG_OPEN_GRACE seconds of the log or map opening are ignored.
+Select.LOG_OPEN_GRACE = 1.0
+local logShownAt = -1e9
+local function now() return (GetTime and GetTime()) or 0 end
+function Select.OnLogShown() logShownAt = now() end
 function Select.OnLogSelected(qid)
+	if now() - logShownAt < Select.LOG_OPEN_GRACE then return end
 	qid = num(qid)
 	if not qid or qid <= 0 then
 		Select.Clear("log")
@@ -182,6 +189,15 @@ function Select.Hook()
 			if qid then Select.OnLogSelected(qid) end
 		end) then
 			hookedSelectQuest = true
+		end
+	end
+	for _, name in ipairs({ "WorldMapFrame", "QuestLogFrame", "QuestMapFrame" }) do
+		local f = _G[name]
+		if type(f) == "table" and f.HookScript and not (Select._shownHooked and Select._shownHooked[name]) then
+			if pcall(f.HookScript, f, "OnShow", function() Select.OnLogShown() end) then
+				Select._shownHooked = Select._shownHooked or {}
+				Select._shownHooked[name] = true
+			end
 		end
 	end
 	local QC = ns.QuestieCompat

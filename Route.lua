@@ -1341,6 +1341,7 @@ local LOOP = {
 	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
 	CROSS_ZONE_YD = 2500, -- a turn-in this close counts for the hub even over a zone border
 	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
+	REPLAN_GAIN_YD = 300, REPLAN_GAIN_SHARE = 0.2, -- a fresh plan replaces the kept one when it saves this much
 	NEAR_FIRST_YD = 150, -- an area within AREA_YD of you is done first when that adds at most this
 	FINISH = "hub",    -- the loop ends at the hub you hand most quests in at ("start", "open": tests)
 	LATE_READY = false, -- true: a hub with only ready turn-ins waits for the end of the loop (tested: longer)
@@ -1751,8 +1752,8 @@ function Route.Plan(player, stops, opts)
 		end
 		if LOOP.FINISH == "open" then finish = nil else finish = home or cur end
 	end
-	local seq = {}
-	if why then
+	local function freshSeq()
+		local seq = {}
 		local wA, uA = {}, {}
 		for _, a in ipairs(areas) do
 			local w = false
@@ -1797,7 +1798,10 @@ function Route.Plan(player, stops, opts)
 				if bestSeq then seq = bestSeq end
 			end
 		end
-	else
+		return seq
+	end
+	local function keptSeq()
+		local seq = {}
 		for _, a in ipairs(areas) do
 			local r = huge
 			for _, d in ipairs(a.members) do local k = rank[stopKey(d)]; if k and k < r then r = k end end
@@ -1852,6 +1856,22 @@ function Route.Plan(player, stops, opts)
 				end
 			end
 			if bestSeq then seq = bestSeq end
+		end
+		return seq
+	end
+	local seq
+	if why then
+		seq = freshSeq()
+	else
+		seq = keptSeq()
+		-- 1.20.0: the kept order was planned from where you were then. When a plan made from
+		-- where you stand now walks clearly less (you flew in, or the objectives moved), take it.
+		if hasPos and #seq >= 2 then
+			local f = freshSeq()
+			local kc, fc = tourCost(cur, seq), tourCost(cur, f)
+			if tourValid(f) and fc < kc - math.max(LOOP.REPLAN_GAIN_YD, kc * LOOP.REPLAN_GAIN_SHARE) then
+				seq, why = f, "better"
+			end
 		end
 	end
 	for _, h in ipairs(nearestPath(seq[#seq] or cur, lateHubs)) do seq[#seq + 1] = h end
