@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local Log = {}
 ns.Changelog = Log
 
-Log.version = "1.20.0"
+Log.version = "1.20.1"
 
 -- date is a short player-facing string. notes are plain sentences, no markup.
 Log.author = "Raxxiety"
@@ -34,14 +34,25 @@ end
 
 Log.releases = {
 	{
+		version = "1.20.1",
+		date = "December 27, 2026",
+		notes = {
+			"Easiest quests first: the route does your quests in the zone from the lowest level to the highest, with the shortest walk between quests of the same level. Quests in the same spot are done together. Elite and group quests are now part of the route, just after the solo quests of their level.",
+			"A quest you pick up on the way goes to the end instead of changing the route. Quests picked up together at a hub are planned together. At a hub, turn-ins and then pick-ups for your level come before heading out, even with objectives still open.",
+			"A finished quest that opens another one in the zone for you is handed in first. Every other turn-in waits for the end, or is done on the way when it costs under 100 yards.",
+			"Tracked and class quests no longer jump ahead (/qroute classfirst turns class quests first back on). A quest you click goes first only when it has a step in your zone, and a quest the log selects on its own no longer sends you to another zone.",
+			"The route is planned again when you arrive somewhere new and that saves a lot of walking. /reload is enough.",
+		},
+	},
+	{
 		version = "1.20.0",
 		date = "December 21, 2026",
 		notes = {
-			"New: the loop planner (the new default). The route works only from the quests in your log: it does your quests in this zone easiest to hardest (same level: shortest walk), elites included, then brings you back to hand them all in, so you are no longer sent back to a quest giver after each quest. A turn-in is slotted in early only when it costs under 100 yards of detour. The order is kept while you play and is only re-planned when your quests change, you change zone, or you wander far from the route. /qroute planner classic brings back the 1.19 order.",
+			"New: the loop planner (the new default). The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, so you are no longer sent back to a quest giver after each quest. A turn-in is slotted in early only when it costs under 100 yards of detour. The order is kept while you play and is only re-planned when your quests change, you change zone, or you wander far from the route. /qroute planner classic brings back the 1.19 order.",
 			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first. They stay out of the route until you accept them. Click one to point the arrow at its giver; shift-click to skip it.",
 			"New: zone advice. When you reach a hub, and at most every 5 minutes after, the footer says if you have outlevelled the zone or if another zone fits your level better.",
 			"New: the arrow fades once you are inside a quest's objective area (within 60 yards of the nearest known spawn) and comes back past 90 yards. /qroute arrowfade off keeps it solid.",
-			"A quest you pick up on the way goes to the end instead of changing the route; quests picked up together at a hub are planned together. A finished quest that opens another one in the zone is handed in first. Tracked and class quests no longer jump ahead, and a quest you click goes first only when it has a step in your zone.",
+			"Kept from earlier versions in the loop planner: a quest you select still comes first, then your class quests in this zone at your level; quests on your watch list are swept first; group, elite and dungeon objectives wait until after the solo loop; red, gather-separately and above-level class quests stay parked at the bottom; prerequisites still come first; with nothing left nearby the guide points at the zone's next quest hub instead of going empty. With Hide low-value steps on, the order no longer reshuffles on every update. The classic skin's distance line keeps updating while a zone advice line is shown, and elite or group pick-ups are tagged. A pick-up that is already a route step is not listed again under PICK UP HERE.",
 			"New: setup check. The first time a character logs in, QuestRoute reads the quests it has already turned in and says how many it found; those quests, and quests whose prerequisites are missing, are never suggested. /qroute rescan reads the list again. /reload is enough; this version adds no new TOC file.",
 			"Zone suggestion by quests left for you: the suggested zone is the one with the most quests you have not done yet at your level for your faction (the footer shows how many). The zone you are in stays the pick while it still has a fair share. PvP quests (battlegrounds, Darkspear Islands, Field of Honor) are no longer suggested or routed.",
 			"Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added (6,150 in all), about 200 corrected (givers, turn-ins, levels, prerequisites), NPC and object spawns refreshed. Smoother route: the next step no longer swaps while you walk, and an objective right next to you is done first instead of at the end of the loop.",

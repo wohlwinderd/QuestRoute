@@ -1,4 +1,4 @@
-# QuestRoute (WoW: Forever) — v1.20.0
+# QuestRoute (WoW: Forever) — v1.20.1
 
 by Raxxiety · [twitch.tv/raxxiety](https://www.twitch.tv/raxxiety)
 
@@ -10,9 +10,13 @@ Built for **World of Warcraft: Forever 1.60.1** (interface `16001`, API checked 
 build 1.60.1.70862 from Nov 7, 2026). Licence: GPL-3.0 (see `LICENSE` and "About the quest
 database").
 
+## New in 1.20.1
+
+**Easiest to hardest.** The route does your quests in the zone by level (same level: shortest walk), elites included. A quest picked up on the way goes to the end instead of changing the route, and a finished quest that opens another one in the zone is handed in first. At a hub, turn-ins and pick-ups come before heading out. Tracked and class quests no longer jump ahead, and a clicked quest goes first only in your zone. `/reload` is enough.
+
 ## New in 1.20.0
 
-**The loop planner.** The route works only from the quests in your log: it does them easiest to hardest (same level: shortest walk), elites included, then brings you back to hand them all in, with no trip back to a quest giver after each quest (a turn-in is slotted in early only when it costs under 100 yd or opens another quest in the zone). A quest picked up on the way goes to the end instead of changing the route. At a hub, **PICK UP HERE** lists quests from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first; they join the route once accepted. The footer warns when you have outlevelled the zone, the arrow fades inside a quest's objective area, and a first-run setup check reads the quests the character already turned in (`/qroute rescan`). `/qroute planner classic` restores the 1.19 order. `/reload` is enough.
+**The loop planner.** The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, with no trip back to a quest giver after each quest (a turn-in is slotted in early only when it costs under 100 yd). At a hub, **PICK UP HERE** lists quests from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first; they join the route once accepted. The footer warns when you have outlevelled the zone, the arrow fades inside a quest's objective area, and a first-run setup check reads the quests the character already turned in (`/qroute rescan`). `/qroute planner classic` restores the 1.19 order. `/reload` is enough.
 
 ## New in 1.19.0
 
