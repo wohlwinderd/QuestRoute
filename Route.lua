@@ -1670,13 +1670,22 @@ function Route.Plan(player, stops, opts)
 	for _, s in ipairs(head) do out[#out + 1] = s end
 	-- turn-ins where you stand go first
 	local hubNow, laterT = {}, {}
+	-- 1.20.0: at a hub, grab everything before heading out: the hub's pick-ups (and its
+	-- turn-ins first) come before the loop, so one trip covers old and new quests.
+	local hubAcc, restAcc = {}, {}
+	for _, a in ipairs(accepts) do
+		if hasPos and dist(start, a) <= LOOP.HUB_YD then hubAcc[#hubAcc + 1] = a else restAcc[#restAcc + 1] = a end
+	end
+	local hubR = (#hubAcc > 0) and LOOP.HUB_YD or LOOP.AT_NPC_YD
 	for _, t in ipairs(turnins) do
-		if hasPos and dist(start, t) <= LOOP.AT_NPC_YD then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
+		if hasPos and dist(start, t) <= hubR then hubNow[#hubNow + 1] = t else laterT[#laterT + 1] = t end
 	end
 	for _, t in ipairs(nearestPath(cur, hubNow)) do out[#out + 1] = t; cur = t end
+	for _, a in ipairs(nearestPath(cur, hubAcc)) do out[#out + 1] = a; cur = a end
+	accepts = restAcc
 	for _, s in ipairs(nearestPath(cur, lead)) do out[#out + 1] = s; cur = s end
 	-- pick-ups only reach the route when there is nothing else to do (the next hub to go to)
-	if #dos == 0 and #turnins == 0 and #head == 0 and #lead == 0 then
+	if #dos == 0 and #turnins == 0 and #head == 0 and #lead == 0 and #hubAcc == 0 then
 		for _, s in ipairs(nearestPath(cur, accepts)) do out[#out + 1] = s; cur = s end
 		-- 1.14.1 rule kept: nothing at all here -> point at the zone's next quest hub
 		if #accepts == 0 and #groupDos == 0 and opts.zoneOffersFn and ns.Legs and ns.Legs.NextHub then
