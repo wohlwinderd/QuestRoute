@@ -1341,6 +1341,7 @@ local LOOP = {
 	LEAVE_YD = 600,    -- this far from every step left in the loop and from the hub: replan
 	CROSS_ZONE_YD = 2500, -- a turn-in this close counts for the hub even over a zone border
 	OPT_ROUNDS = 30,   -- 2-opt passes over the areas
+	LEVEL_ORDER = true, -- 1.20.0: easiest quests first (areas by level), then the shortest walk
 	REPLAN_GAIN_YD = 300, REPLAN_GAIN_SHARE = 0.2, -- a fresh plan replaces the kept one when it saves this much
 	NEAR_FIRST_YD = 150, -- an area within AREA_YD of you is done first when that adds at most this
 	FINISH = "hub",    -- the loop ends at the hub you hand most quests in at ("start", "open": tests)
@@ -1349,7 +1350,7 @@ local LOOP = {
 }
 Route.LOOP = LOOP
 
-local loop = { keys = nil, qset = nil, zone = nil, why = nil, plans = 0 }
+local loop = { keys = nil, qset = nil, zone = nil, why = nil, plans = 0, base = nil, at = nil }
 Route._loop = loop
 function Route.CommitLoop()
 	local f = loop.pending
@@ -1357,7 +1358,7 @@ function Route.CommitLoop()
 	if f then f() end
 end
 function Route.ResetLoop()
-	loop.keys, loop.qset, loop.zone, loop.why, loop.pending = nil, nil, nil, "reset", nil
+	loop.keys, loop.qset, loop.zone, loop.why, loop.pending, loop.base, loop.at = nil, nil, nil, "reset", nil, nil, nil
 end
 
 local function posOf(p)
@@ -1611,7 +1612,20 @@ local function isGroupDo(s)
 		k = (ok and v) or false
 		groupKind[s.questID] = k
 	end
-	return k == "group" or k == "elite" or k == "dungeon" or k == "raid"
+	-- 1.20.0: group and elite quests join the loop; only dungeon and raid quests stay out
+	return k == "dungeon" or k == "raid"
+end
+local function isEliteDo(s)
+	if not isGroupDo(s) and s.questID then
+		local k = groupKind[s.questID]
+		return k == "group" or k == "elite"
+	end
+	return false
+end
+-- 1.20.0: how hard a step is: its quest level, an elite / group one just after the solo
+-- quests of the same level
+local function hardness(s)
+	return qLevel(s) + (isEliteDo(s) and 0.5 or 0)
 end
 
 function Route.Plan(player, stops, opts)
@@ -1655,13 +1669,44 @@ function Route.Plan(player, stops, opts)
 	local zone = player and player.zoneID
 	local why
 	if not loop.keys then why = loop.why or "new"
-	elseif loop.qset ~= qset then why = "quests"
 	elseif loop.zone ~= zone then why = "zone"
-	elseif hasPos and #dos > 0 then
+	elseif not LOOP.LEVEL_ORDER and hasPos and #dos > 0 then
 		local near = false
 		for _, s in ipairs(dos) do if dist(start, s) <= LOOP.LEAVE_YD then near = true; break end end
 		for _, s in ipairs(turnins) do if near then break end; if dist(start, s) <= LOOP.LEAVE_YD then near = true end end
 		if not near then why = "left" end
+	end
+	-- 1.20.0: a quest picked up while you are out goes to the end of the route instead of
+	-- changing it. Quests picked up together at a hub are planned together: the hub is where the
+	-- loop was planned or where you last handed one of its quests in (loop.at). When only new
+	-- quests are left, they become the next loop.
+	local base, hubAt, isNew = loop.base or {}, loop.at, {}
+	if not why then
+		local IsDone = ns.QuestDB and ns.QuestDB.IsDone
+		local present, anyOld, anyNew = {}, false, false
+		for _, s in ipairs(stops or {}) do
+			if s.questID and s.stepType ~= "ACCEPT" then
+				present[s.questID] = true
+				if base[s.questID] then
+					if s.stepType == "DO" then anyOld = true end
+				else
+					isNew[s.questID] = true; anyNew = true
+				end
+			end
+		end
+		if hasPos and IsDone then
+			local b = {}
+			for id, v in pairs(base) do
+				if v == true and not present[id] and IsDone(id) then hubAt = start; v = "done" end
+				b[id] = v
+			end
+			base = b
+		end
+		if anyNew and (not anyOld or (hasPos and hubAt and dist(start, hubAt) <= LOOP.HUB_YD)) then why = "quests" end
+	end
+	if why then
+		base, isNew, hubAt = {}, {}, hasPos and start or nil
+		for _, s in ipairs(stops or {}) do if s.questID and s.stepType ~= "ACCEPT" then base[s.questID] = true end end
 	end
 	local rank = {}
 	if not why then for i, k in ipairs(loop.keys) do rank[k] = i end end
@@ -1683,6 +1728,19 @@ function Route.Plan(player, stops, opts)
 	for _, t in ipairs(nearestPath(cur, hubNow)) do out[#out + 1] = t; cur = t end
 	for _, a in ipairs(nearestPath(cur, hubAcc)) do out[#out + 1] = a; cur = a end
 	accepts = restAcc
+	-- 1.20.0: a ready turn-in that opens another quest of this zone is handed in first
+	if ns.Zones and ns.Zones.UnlocksHere and player then
+		local zm = zone or player.mapID
+		local pre, rest = {}, {}
+		for _, t in ipairs(laterT) do
+			local okU, u = pcall(ns.Zones.UnlocksHere, t.questID, zm)
+			if okU and u then pre[#pre + 1] = t else rest[#rest + 1] = t end
+		end
+		if #pre > 0 then
+			for _, t in ipairs(nearestPath(cur, pre)) do out[#out + 1] = t; cur = t end
+			laterT = rest
+		end
+	end
 	for _, s in ipairs(nearestPath(cur, lead)) do out[#out + 1] = s; cur = s end
 	-- pick-ups only reach the route when there is nothing else to do (the next hub to go to)
 	if #dos == 0 and #turnins == 0 and #head == 0 and #lead == 0 and #hubAcc == 0 then
@@ -1706,6 +1764,13 @@ function Route.Plan(player, stops, opts)
 	for _, c in ipairs(Route.Cluster(dos, LOOP.AREA_YD)) do
 		local a = nodeAt(c.members)
 		a.members, a.isArea = c.members, true
+		local allNew = #c.members > 0
+		local lv = huge
+		for _, m in ipairs(c.members) do
+			if not (m.questID and isNew[m.questID]) then allNew = false end
+			local l = hardness(m); if l < lv then lv = l end
+		end
+		a.isNew, a.level = allNew or nil, lv
 		areas[#areas + 1] = a
 	end
 	local areaOf = {}
@@ -1761,6 +1826,23 @@ function Route.Plan(player, stops, opts)
 		end
 		if LOOP.FINISH == "open" then finish = nil else finish = home or cur end
 	end
+	-- level order: hubs that wait for objectives go after them where they cost least; a hub
+	-- with only ready turn-ins goes on the way (under ON_WAY_YD of detour), else to the end
+	local function placeHubs(seq)
+		for _, h in ipairs(fedHubs) do if h.feeders then insertHub(cur, seq, h) end end
+		local rest = {}
+		for _, h in ipairs(fedHubs) do
+			if not h.feeders then
+				local at -- the first place on the way
+				for i = 1, #seq do
+					local p, q = (i == 1) and cur or seq[i - 1], seq[i]
+					if p and dist(p, h) + dist(h, q) - dist(p, q) < LOOP.ON_WAY_YD then at = i; break end
+				end
+				if at then table.insert(seq, at, h) else rest[#rest + 1] = h end
+			end
+		end
+		for _, h in ipairs(nearestPath(seq[#seq] or cur, rest)) do seq[#seq + 1] = h end
+	end
 	local function freshSeq()
 		local seq = {}
 		local wA, uA = {}, {}
@@ -1773,6 +1855,22 @@ function Route.Plan(player, stops, opts)
 			seq = loopOrder(cur, nil, wA)
 			for _, a in ipairs(loopOrder(seq[#seq] or cur, finish, uA)) do seq[#seq + 1] = a end
 			for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
+		elseif LOOP.LEVEL_ORDER then
+			-- 1.20.0: easiest first. Areas by the level of their easiest quest (elite just after
+			-- solo); areas of the same level in the shortest walk; the loop ends at the hub.
+			local byL, levels = {}, {}
+			for _, a in ipairs(areas) do
+				local l = a.level or 0
+				if not byL[l] then byL[l] = {}; levels[#levels + 1] = l end
+				table.insert(byL[l], a)
+			end
+			table.sort(levels)
+			local from = cur
+			for i, l in ipairs(levels) do
+				for _, a in ipairs(loopOrder(from, (i == #levels) and finish or nil, byL[l])) do seq[#seq + 1] = a end
+				from = seq[#seq] or from
+			end
+			placeHubs(seq)
 		else
 			seq = loopOrder(cur, finish, areas)
 			for _, h in ipairs(fedHubs) do insertHub(cur, seq, h) end
@@ -1819,9 +1917,13 @@ function Route.Plan(player, stops, opts)
 		local ranked = {}
 		for i, a in ipairs(areas) do ranked[i] = a end
 		table.sort(ranked, function(x, y) return x._rank < y._rank end)
-		-- an area whose objectives are new (rank huge) goes where it adds the least walking
+		-- an area whose objectives are new (rank huge) goes where it adds the least walking;
+		-- 1.20.0: one from a quest picked up since the plan goes to the end
+		local tail = {}
 		for _, a in ipairs(ranked) do
-			if a._rank == huge then
+			if a.isNew then
+				tail[#tail + 1] = a
+			elseif a._rank == huge then
 				local bi, bc = #seq + 1, huge
 				for i = 1, #seq + 1 do
 					local p, q = (i == 1) and cur or seq[i - 1], seq[i]
@@ -1833,12 +1935,20 @@ function Route.Plan(player, stops, opts)
 				seq[#seq + 1] = a
 			end
 		end
+		table.sort(tail, function(x, y)
+			if x._rank ~= y._rank then return x._rank < y._rank end
+			if x.level ~= y.level then return x.level < y.level end
+			return (x.members[1].questID or 0) < (y.members[1].questID or 0)
+		end)
+		for _, a in ipairs(tail) do seq[#seq + 1] = a end
 		-- a hub keeps its place too: after the areas that came before its turn-ins last time
 		-- (placing it by cost again would flip the next step back and forth as you walk)
 		for _, h in ipairs(fedHubs) do
 			local r = huge
 			for _, t in ipairs(h.turnins) do local k = rank[stopKey(t)]; if k and k < r then r = k end end
-			if r == huge then
+			if LOOP.LEVEL_ORDER and not h.feeders then
+				-- placed below, like in a fresh plan
+			elseif r == huge then
 				insertHub(cur, seq, h)
 			else
 				local at = 1
@@ -1848,6 +1958,13 @@ function Route.Plan(player, stops, opts)
 				table.insert(seq, at, h)
 			end
 		end
+		if LOOP.LEVEL_ORDER then
+			local fed = fedHubs
+			fedHubs = {}
+			for _, h in ipairs(fed) do if not h.feeders then fedHubs[#fedHubs + 1] = h end end
+			placeHubs(seq)
+			fedHubs = fed
+		end
 		-- objective spots move as you walk (each quest's nearest spot is picked again): when an
 		-- area further down the list is now right next to you and cheaper to do first, do it
 		-- first (only next to you: changing the target halfway across the zone is worse)
@@ -1855,7 +1972,7 @@ function Route.Plan(player, stops, opts)
 			local base = tourCost(cur, seq)
 			local bestSeq, bestC = nil, base - LOOP.ON_WAY_YD
 			for i = 2, #seq do
-				if seq[i].isArea and dist(cur, seq[i]) <= LOOP.AREA_YD then
+				if seq[i].isArea and not seq[i].isNew and not LOOP.LEVEL_ORDER and dist(cur, seq[i]) <= LOOP.AREA_YD then
 					local cand = { seq[i] }
 					for k, x in ipairs(seq) do if k ~= i then cand[#cand + 1] = x end end
 					if tourValid(cand) then
@@ -1877,6 +1994,14 @@ function Route.Plan(player, stops, opts)
 		-- where you stand now walks clearly less (you flew in, or the objectives moved), take it.
 		if hasPos and #seq >= 2 then
 			local f = freshSeq()
+			local anyNew = false
+			for _, n in ipairs(f) do if n.isNew then anyNew = true; break end end
+			if anyNew then
+				local old, new = {}, {}
+				for _, n in ipairs(f) do if n.isNew then new[#new + 1] = n else old[#old + 1] = n end end
+				for _, n in ipairs(new) do old[#old + 1] = n end
+				f = old
+			end
 			local kc, fc = tourCost(cur, seq), tourCost(cur, f)
 			if tourValid(f) and fc < kc - math.max(LOOP.REPLAN_GAIN_YD, kc * LOOP.REPLAN_GAIN_SHARE) then
 				seq, why = f, "better"
@@ -1895,6 +2020,15 @@ function Route.Plan(player, stops, opts)
 			local walk
 			if why then
 				walk = areaWalk(entry, n.members)
+				if LOOP.LEVEL_ORDER then
+					local at = {}
+					for i, d in ipairs(walk) do at[d] = i end
+					table.sort(walk, function(x, y)
+						local hx, hy = hardness(x), hardness(y)
+						if hx ~= hy then return hx < hy end
+						return at[x] < at[y]
+					end)
+				end
 			else
 				walk = {}
 				for i, d in ipairs(n.members) do walk[i] = d end
@@ -1928,6 +2062,7 @@ function Route.Plan(player, stops, opts)
 	local commit = function()
 		if why then loop.plans = loop.plans + 1 end
 		loop.keys, loop.qset, loop.zone, loop.why = keys, qset, zone, nil
+		loop.base, loop.at = base, hubAt
 		Route._lastLoopWhy = why
 	end
 	if opts.dry then loop.pending = commit else loop.pending = nil; commit() end

@@ -424,6 +424,45 @@ local function buildZoneQuests()
 	end
 end
 Zones._sideOf = sideOf
+-- 1.20.0: true when handing in qid opens another quest of this zone that you can take now:
+-- your faction, in your pick-up level window and not done yet.
+local unlocks = {} -- [mapID] = { [prerequisite id] = { qid1, level1, side1, ... } }
+function Zones.UnlocksHere(qid, mapID)
+	if not (qid and mapID and ns.Forever and ns.Forever.Quest) then return false end
+	if not zoneQuests then buildZoneQuests() end
+	local c = unlocks[mapID]
+	if not c then
+		c = {}
+		local t = zoneQuests[mapID] or {}
+		for i = 1, #t, 4 do
+			local f = ns.Forever.Quest(t[i])
+			for _, key in ipairs({ "p", "g" }) do
+				local v = f and f[key]
+				if type(v) == "number" then v = { v } end
+				for _, id in ipairs(type(v) == "table" and v or {}) do
+					if type(id) == "number" and id > 0 and id ~= t[i] then
+						local l = c[id]
+						if not l then l = {}; c[id] = l end
+						l[#l + 1] = t[i]; l[#l + 1] = t[i + 1]; l[#l + 1] = t[i + 2]
+					end
+				end
+			end
+		end
+		unlocks[mapID] = c
+	end
+	local l = c[qid]
+	if not l then return false end
+	local fac = UnitFactionGroup and UnitFactionGroup("player")
+	local want = fac == "Alliance" and 1 or fac == "Horde" and 2 or 3
+	local DB = ns.QuestDB
+	for i = 1, #l, 3 do
+		if (want == 3 or l[i + 2] == 3 or l[i + 2] == want)
+			and (not ns.PickupLevelOK or ns.PickupLevelOK(l[i + 1]))
+			and not (DB and DB.IsDone and DB.IsDone(l[i])) then return true end
+	end
+	return false
+end
+
 function Zones.QuestsLeft(mapID, lo, hi, faction)
 	if not mapID then return 0 end
 	if not zoneQuests then buildZoneQuests() end
