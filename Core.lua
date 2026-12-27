@@ -27,8 +27,10 @@ local DEFAULTS = {
 	questColors = true, plateCounts = true, hubFirst = true,
 	-- 1.7.8
 	plateSize = "large",
-	-- 1.7.13
-	classFirst = true,
+	-- 1.7.13 (off from 1.20.0: class quests join the loop in path order)
+	classFirst = false,
+	-- 1.17.1 (off from 1.20.0: tracking a quest does not change the order)
+	watchedFirst = false,
 	-- 1.8.0
 	availablePins = true,
 	-- 1.10.0
@@ -317,13 +319,15 @@ function ns.Recompute()
 		if QuestRouteDB.zoneFilter ~= false and Data.FilterByZone then
 			stops, unknown, zoneHidden = Data.FilterByZone(stops, unknown, player)
 		end
-		-- 1.20.0: a quest only highlighted in the quest log (the log selects one on its own when
-		-- it opens, and selects whatever you read) does not pull the route into another zone:
-		-- out of this zone it is no pick. A tracker or map click (an explicit pick) still is.
-		if keepID and QuestRouteDB.zoneFilter ~= false and ns.Select.Source and ns.Select.Source() == "log" then
+		-- 1.20.0: any picked quest (log, tracker or map) leads only when it has a step in this zone.
+		if keepID and Data.InCurrentZone then
 			local here_ = false
-			for _, s in ipairs(stops) do if s.questID == keepID then here_ = true; break end end
-			for _, s in ipairs(unknown) do if here_ then break end; if s.questID == keepID then here_ = true end end
+			for _, l in ipairs({ preZoneStops, preZoneUnknown }) do
+				for _, s in ipairs(l) do
+					if s.questID == keepID and Data.InCurrentZone(s, player) then here_ = true; break end
+				end
+				if here_ then break end
+			end
 			if not here_ then keepID = nil end
 		end
 		if keepID then
@@ -759,6 +763,11 @@ local function applyDefaults()
 		end
 		local qr = QuestRouteDB.objTracker ~= "blizzard"
 		QuestRouteDB.objList, QuestRouteDB.hideBlizzTracker = qr, qr
+	end
+	-- 1.20.0 order rules: the walk alone sets the order; tracked and class quests no longer
+	-- jump ahead. Applied once to saved settings; /qroute classfirst turns it back on.
+	if not QuestRouteDB.orderRules120 then
+		QuestRouteDB.classFirst, QuestRouteDB.watchedFirst, QuestRouteDB.orderRules120 = false, false, true
 	end
 	for k, v in pairs(DEFAULTS) do if QuestRouteDB[k] == nil then QuestRouteDB[k] = v end end
 	-- 1.5: the old default theme was "blue". First time we see a 1.4 saved var, switch it
