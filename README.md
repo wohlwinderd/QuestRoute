@@ -1,4 +1,4 @@
-# QuestRoute (WoW: Forever) — v1.20.0
+# QuestRoute (WoW: Forever) — v1.21.0
 
 by Raxxiety · [twitch.tv/raxxiety](https://www.twitch.tv/raxxiety)
 
@@ -10,17 +10,17 @@ Built for **World of Warcraft: Forever 1.60.1** (interface `16001`, API checked 
 build 1.60.1.70862 from Nov 7, 2026). Licence: GPL-3.0 (see `LICENSE` and "About the quest
 database").
 
-## New in 1.20.0
+## New in 1.21.0
 
-**The loop planner.** The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, with no trip back to a quest giver after each quest (a turn-in is slotted in early only when it costs under 100 yd). At a hub, **PICK UP HERE** lists quests from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first; they join the route once accepted. The footer warns when you have outlevelled the zone, the arrow fades inside a quest's objective area, and a first-run setup check reads the quests the character already turned in (`/qroute rescan`). `/qroute planner classic` restores the 1.19 order. `/reload` is enough.
-
-## New in 1.19.0
-
-**A calmer guide window.** The new default look is a dark panel with soft rounded corners and one gold accent. The current step sits on a soft card, NEXT steps show their quest icon (accept, objective, turn in) instead of a coloured dot, distance, XP and time share one quiet grey line, and the footer is one short line with the suggested zone under it. Quest names keep their difficulty colour and level, for example **Kobold Camp Cleanup (1)** in green. `/qroute skin blizzard` brings back the old look; ElvUI and Tukui users still get their own skin. `/reload` is enough.
-
-## New in 1.18.0
-
-**Batch order.** The route does every objective in your log first, then every turn-in, then the next pick-ups, then repeats, instead of turning each quest in as soon as it is done. `/qroute batch off` restores the old order. **Footer fix:** the "No quests in this zone" message and the "Suggested:" line no longer draw over the OBJECTIVES header. `/reload` is enough.
+- The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 16 to 21% shorter than with the old order.
+- New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, near your level, class quests first. They join the route when you accept them, never before. Click one to point the arrow at the quest giver, shift-click to skip it. /qroute pickups turns the box off.
+- New: a calmer guide window, the new default look: a dark panel with soft corners, one gold accent, quest icons, and distance, XP and time on one quiet line. /qroute skin blizzard brings the old look back; ElvUI and Tukui keep their own.
+- Fixed quests being suggested that the quest giver does not offer you: profession and reputation requirements are now checked. If the game still does not offer a suggested quest when you talk to its giver, it is dropped until you level up, log in again or it is offered.
+- Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added, about 200 corrected. PvP quests are left out of the route and the suggestions. Zone suggestions count the quests you have left at your level, and only name zones whose level range fits you.
+- Finished objectives no longer attract the route. Group, elite and dungeon objectives wait until your solo quests here are done. So do objectives you have outlevelled, for example after a few levels in dungeons: they are marked 'below your level', and finished ones can still be turned in. Inside a dungeon the route from outside is hidden and comes back when you leave. After a flight, a hearth or a dungeon the route is planned again the moment you arrive. A quest that can only go on in another zone waits at the bottom, marked 'other zone'. So does a failed quest, marked 'failed: abandon it to try again'. You are never sent into the other faction's capital.
+- New: the arrow fades inside a quest's objective area (/qroute arrowfade), the footer says when another zone fits you better, and the first login on a character reads the quests it already turned in (/qroute rescan reads them again).
+- The class-first, tracked-first, town-first and guide-style leg settings now only act in the old route, which also sends you to quests to pick up: Options > Advanced > Old route with pick-up steps, or /qroute accept on. It is switched off once for everyone.
+- Fixed the opacity and font size sliders, which had no visible track or handle; font size changes now reach text already on screen; rows and labels grow with the font and the footer no longer runs into the list. 'Hide low-value steps' no longer makes the next step jump around as you walk. QuestRoute no longer learns a wrong objective spot when the game briefly has no quest counts. New files were added: restart the game fully, /reload is not enough.
 
 ## New in 1.16.2
 
@@ -442,7 +442,9 @@ See **About the quest database** below for where the data comes from and the lic
 - **Tooltips and nameplates.** Mobs and items you still need show `Needed for: Vile Familiars 4/8`
   (skipped when the game's tooltip already lists the objective), and their nameplates get a small
   quest icon. Both stay silent in instances or wherever the game hides unit identity.
-- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|class|blue|dark|horde|parchment`, `/qroute skin auto|blizzard|elvui|tukui`.
+- **Your log, this zone, one loop.** The route is only the quests in your log for the zone you are in, ordered so the whole walk (objectives and turn-ins) is as short as possible. Take new quests as you turn in and it re-plans.
+- **Pick-up steps are optional.** `/qroute accept on` brings back steps that send you to new quests; `/qroute trips on` then also leads you to the next zone.
+- **Look.** `/qroute compact`, `/qroute font 8-16`, `/qroute theme native|class|blue|dark|horde|parchment`, `/qroute skin auto|clean|blizzard|elvui|tukui`.
 
 ### About the quest database
 
@@ -547,7 +549,7 @@ then start the game again. `/reload` does **not** load files that are new to the
 | `/qroute auto accept on/off`, `auto turnin on/off`, `auto off` | automation |
 | `/qroute bypass shift/ctrl/alt` | key that pauses automation |
 | `/qroute item on/off/reset` | quest item button |
-| `/qroute accept on/off` | show or hide Accept steps |
+| `/qroute accept on/off` | add steps that send you to quests to pick up (off by default) |
 | `/qroute track on/off` | also use Blizzard's built-in quest tracking marker |
 | `/qroute dungeon on/off` | include dungeon and raid quests (off by default) |
 | `/qroute zone on/off` | only show quests in your current zone (on by default) |
@@ -562,7 +564,7 @@ then start the game again. `/reload` does **not** load files that are new to the
 | `/qroute hearth`, `/qroute hearth here` | show / set your hearthstone spot (also learned when you bind) |
 | `/qroute xp on/off`, `/qroute lowvalue hide/show` | XP and time line, low-value steps |
 | `/qroute tips on/off`, `/qroute plates on/off` | tooltip lines, nameplate icons |
-| `/qroute compact`, `font 8-16`, `theme class/blue/dark/horde/parchment` | window look |
+| `/qroute compact`, `font 8-16`, `theme native/class/blue/dark/horde/parchment` | window look |
 | `/qroute history clear`, `/qroute poi`, `/qroute debug` | misc |
 
 ## How the route is built

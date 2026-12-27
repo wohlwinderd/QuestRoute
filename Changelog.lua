@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local Log = {}
 ns.Changelog = Log
 
-Log.version = "1.20.0"
+Log.version = "1.21.0"
 
 -- date is a short player-facing string. notes are plain sentences, no markup.
 Log.author = "Raxxiety"
@@ -34,32 +34,37 @@ end
 
 Log.releases = {
 	{
-		version = "1.20.0",
-		date = "December 21, 2026",
+		version = "1.21.0",
+		date = "December 23, 2026",
 		notes = {
-			"New: the loop planner (the new default). The route works only from the quests in your log: it sweeps every objective area in the best order, then brings you back to hand them all in, so you are no longer sent back to a quest giver after each quest. A turn-in is slotted in early only when it costs under 100 yards of detour. The order is kept while you play and is only re-planned when your quests change, you change zone, or you wander far from the route. /qroute planner classic brings back the 1.19 order.",
-			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, from 3 levels below you up to your level on Relaxed (1 above on Normal, 2 above on Challenging; class quests up to 2 above), class quests first. They stay out of the route until you accept them. Click one to point the arrow at its giver; shift-click to skip it.",
-			"New: zone advice. When you reach a hub, and at most every 5 minutes after, the footer says if you have outlevelled the zone or if another zone fits your level better.",
-			"New: the arrow fades once you are inside a quest's objective area (within 60 yards of the nearest known spawn) and comes back past 90 yards. /qroute arrowfade off keeps it solid.",
-			"Kept from earlier versions in the loop planner: a quest you select still comes first, then your class quests in this zone at your level; quests on your watch list are swept first; group, elite and dungeon objectives wait until after the solo loop; red, gather-separately and above-level class quests stay parked at the bottom; prerequisites still come first; with nothing left nearby the guide points at the zone's next quest hub instead of going empty. With Hide low-value steps on, the order no longer reshuffles on every update. The classic skin's distance line keeps updating while a zone advice line is shown, and elite or group pick-ups are tagged. A pick-up that is already a route step is not listed again under PICK UP HERE.",
-			"New: setup check. The first time a character logs in, QuestRoute reads the quests it has already turned in and says how many it found; those quests, and quests whose prerequisites are missing, are never suggested. /qroute rescan reads the list again. /reload is enough; this version adds no new TOC file.",
-			"Zone suggestion by quests left for you: the suggested zone is the one with the most quests you have not done yet at your level for your faction (the footer shows how many). The zone you are in stays the pick while it still has a fair share. PvP quests (battlegrounds, Darkspear Islands, Field of Honor) are no longer suggested or routed.",
-			"Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added (6,150 in all), about 200 corrected (givers, turn-ins, levels, prerequisites), NPC and object spawns refreshed. Smoother route: the next step no longer swaps while you walk, and an objective right next to you is done first instead of at the end of the loop.",
+			"The route is now only the quests in your log for the zone you are in, in the shortest loop it can find. Every open objective and every turn-in is planned together, including the walk back for quests you have not finished yet. It no longer sends you to pick up quests or to another zone: take new quests as you turn in and it re-plans at once. In our simulator the walk is about 16 to 21% shorter than with the old order.",
+			"New: PICK UP HERE. At a quest hub the window lists quests you can accept within 150 yards, near your level, class quests first. They join the route when you accept them, never before. Click one to point the arrow at the quest giver, shift-click to skip it. /qroute pickups turns the box off.",
+			"New: a calmer guide window, the new default look: a dark panel with soft corners, one gold accent, quest icons, and distance, XP and time on one quiet line. /qroute skin blizzard brings the old look back; ElvUI and Tukui keep their own.",
+			"Fixed quests being suggested that the quest giver does not offer you: profession and reputation requirements are now checked. If the game still does not offer a suggested quest when you talk to its giver, it is dropped until you level up, log in again or it is offered.",
+			"Quest data updated to QuestieDB of December 21, 2026 (Forever): 35 quests added, about 200 corrected. PvP quests are left out of the route and the suggestions. Zone suggestions count the quests you have left at your level, and only name zones whose level range fits you.",
+			"Finished objectives no longer attract the route. Group, elite and dungeon objectives wait until your solo quests here are done. So do objectives you have outlevelled, for example after a few levels in dungeons: they are marked 'below your level', and finished ones can still be turned in. Inside a dungeon the route from outside is hidden and comes back when you leave. After a flight, a hearth or a dungeon the route is planned again the moment you arrive. A quest that can only go on in another zone waits at the bottom, marked 'other zone'. So does a failed quest, marked 'failed: abandon it to try again'. You are never sent into the other faction's capital.",
+			"New: the arrow fades inside a quest's objective area (/qroute arrowfade), the footer says when another zone fits you better, and the first login on a character reads the quests it already turned in (/qroute rescan reads them again).",
+			"The class-first, tracked-first, town-first and guide-style leg settings now only act in the old route, which also sends you to quests to pick up: Options > Advanced > Old route with pick-up steps, or /qroute accept on. It is switched off once for everyone.",
+			"Fixed the opacity and font size sliders, which had no visible track or handle; font size changes now reach text already on screen; rows and labels grow with the font and the footer no longer runs into the list. 'Hide low-value steps' no longer makes the next step jump around as you walk. QuestRoute no longer learns a wrong objective spot when the game briefly has no quest counts. New files were added: restart the game fully, /reload is not enough.",
 		},
 	},
 	{
-		version = "1.19.0",
-		date = "December 21, 2026",
+		version = "1.17.4",
+		date = "December 20, 2026",
 		notes = {
-			"New: a calmer guide window, the new default look. A dark panel with soft rounded corners and one gold accent; the current step sits on a soft card; NEXT steps show the quest icon (accept, objective, turn in) instead of a coloured dot; distance, XP and time share one quiet grey line, and the footer is one short line with the suggested zone under it. Quest names keep their difficulty colour (grey, green, yellow, orange, red) and level. /qroute skin blizzard brings back the old look. /reload is enough; this version adds no new TOC file.",
+			"Fixed routing that sent you back to a turn-in hub while field work in your zone was still open. When every ready turn-in in your zone is more than 250 yd away, open field work (objectives and pick-ups away from the hub) now comes first, planned in its existing order from where you stand, and the turn-ins follow together with the pick-ups at their hub, so the hub is visited once, at the end. A turn-in still comes first if you selected that quest yourself or it is a class quest that leads the route. Near the hub (a ready turn-in within 250 yd) the 1.17.3 rule is unchanged.",
+			"Fixed the Difficulty tooltip and other texts showing a line break in the middle of '/qroute difficulty relaxed / normal / challenging'. The bar followed by n was read as a new line. It now reads 'relaxed / normal / challenging'.",
+			"No new files, so /reload is enough.",
 		},
 	},
 	{
-		version = "1.18.0",
-		date = "December 21, 2026",
+		version = "1.17.3",
+		date = "December 20, 2026",
 		notes = {
-			"New: batch order. The route now does every objective in your log first, then every turn-in, then the next pick-ups, then repeats. Before, a quest was slotted in for turn-in the moment its objectives finished, so you walked back after each one. Inside each phase the nearest-first order is kept, and the quest you pick yourself still comes first. /qroute batch off (or the checkbox on the Quests tab) goes back to the old order. /reload is enough; this version adds no new TOC file.",
-			"Fixed the OBJECTIVES header being drawn on top of 'No quests in this zone | 1 dungeon hidden' and the 'Suggested:' line. With nothing in your zone, that message now sits in the footer next to the Nearby button, and the top of the list stays clear.",
+			"Added a Refresh route button to the Options window (Quests tab). It does the same as /qroute refresh: it clears what QuestRoute remembers this session, reads your completed quests again and recalculates the route. A short note next to the button confirms it. Use it if a quest you already finished, or one you cannot take, shows up, or right after login if the server was slow to send your completed quests. The tutorial explains it.",
+			"Fixed overlapping text at the top of the guide when there are no steps but your quests are listed under OBJECTIVES (for example in Orgrimmar with quests in Ashenvale). The 'No quests in this zone' message and the 'Suggested:' line were drawn at the top of the list, on top of OBJECTIVES. They now show in the footer at the bottom of the window. With no steps and no OBJECTIVES list, the message stays where it was.",
+			"Finishing a quest out in the field no longer sends you straight back to turn it in while other quest objectives in your zone are still open. Ready turn-ins that are not right next to you now wait until those objectives are done, then you turn in the batch. A turn-in still comes first if you are already right next to it, if another step needs it first, if you selected that quest yourself, or if it is a class quest that leads the route. A tracked quest that is ready to turn in also waits for the open objectives.",
+			"No new files, so /reload is enough.",
 		},
 	},
 	{

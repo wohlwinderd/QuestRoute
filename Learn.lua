@@ -255,7 +255,7 @@ function Learn.Clear() QuestRouteLearnDB = { v = VERSION, q = {} } end
 ---------------------------------------------------------------------------
 -- Observers
 ---------------------------------------------------------------------------
--- objective progress snapshot: [questID][index] = numFulfilled
+-- objective progress snapshot: [questID][index] = highest numFulfilled seen
 local snap = {}
 
 -- Called after each quest-log scan. Records the player's position when a count goes up.
@@ -272,9 +272,12 @@ function Learn.ObserveObjectives(quests)
 				Learn.Tag(qid, { title = q.title, level = q.level, header = q.header })
 			end
 			local prev = snap[qid]
+			-- A count the game does not give right now is unknown, not 0: read as 0, its return
+			-- looked like progress made here and a wrong spot was learned.
 			local cur = {}
+			for i, v in pairs(prev or {}) do cur[i] = v end
 			for i, o in ipairs(q.objectives or {}) do
-				cur[i] = o.have or 0
+				if o.have and (not cur[i] or o.have > cur[i]) then cur[i] = o.have end
 				if prev and prev[i] and cur[i] > prev[i] then
 					if Learn.Record(qid, "o", i, { title = q.title, level = q.level }) then recorded = recorded + 1 end
 				end

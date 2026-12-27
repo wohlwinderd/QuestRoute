@@ -5,7 +5,7 @@ local Data, Route, UI, Arrow, Steps = ns.Data, ns.Route, ns.UI, ns.Arrow, ns.Ste
 
 local DEFAULTS = {
 	shown = true, collapsed = false, locked = false, scale = 1, maxRows = 10, historyLines = 2,
-	track = false, acceptSteps = true, itemButton = true,
+	track = false, itemButton = true,
 	mapPins = true, mapLines = true, minimapLines = true, minimapPins = true, numPins = 7,
 	autoAccept = false, autoTurnIn = false, bypassKey = "SHIFT",
 	debug = false,
@@ -39,13 +39,16 @@ local DEFAULTS = {
 	difficulty = "relaxed",
 	-- 1.14.0: guide-style committed legs
 	legs = true,
-	-- 1.18.0: do all objectives, then turn in, then pick up, then repeat (classic planner only)
-	batch = true,
-	-- 1.20.0: "loop" (one trip per hub from your log, pick-ups suggested) or "classic"
-	planner = "loop",
-	-- 1.20.0: pick-up suggestions from your level minus this up to a top set by Difficulty
+	-- 1.21.0: no-XP pick-ups (events, reputation turn-ins) go to the bottom
+	parkNoXP = true,
+	-- 1.21.0: lead with the best trip when the zone is done; far pick-ups for little XP last
+	parkFar = true,
+	-- 1.21.0: the route is the quests in your log in this zone (Loop.lua). No pick-ups, no
+	-- next zone, unless turned on.
+	acceptSteps = false, trips = false,
+	-- 1.20.0: the PICK UP HERE box: from your level minus this up to a top set by Difficulty
 	-- (Relaxed: your level, Normal: +1, Challenging: +2); pickupMaxAbove overrides the top
-	pickupBelow = 3,
+	pickupSuggest = true, pickupBelow = 3,
 	-- 1.13.0 / 1.13.1: one setting chooses the objective tracker
 	objTracker = "questroute", objAll = true,
 	-- Legacy mirrors, kept in sync by Objectives.Migrate / SetMode
@@ -345,123 +348,102 @@ function ns.Recompute()
 			end
 			return cachedZoneOffers
 		end
-		local route, total, lowHidden
-		if (QuestRouteDB.planner or "loop") == "loop" and ns.Route and ns.Route.Plan then
-			-- 1.20.0: the loop planner. Your log's objectives as one trip per hub and back to
-			-- turn them in together; pick-ups are suggestions, not steps (see Route.Plan).
-			local function planLoop(list, dry)
-				local r = ns.Route.Plan(player, list, { selectID = keepID, zoneOffersFn = getZoneOffers, dry = dry })
-				local r2, t = ns.Route.Annotate(player, r)
-				ns.XP.Annotate(r2)
-				return r2, t
-			end
-			-- pick-ups reach the route only when your log has nothing here (the next hub to go
-			-- to), and then only inside the suggestion level window
+		local useLegs = ns.Legs and ns.Legs.Enabled()
+		local legOpts
+		if useLegs then
+			legOpts = {
+				hearth = ns.Travel and ns.Travel.Hearth and select(2, pcall(ns.Travel.Hearth)) or nil,
+				zoneOffersFn = getZoneOffers,
+				inLog = inLog,
+			}
+			if type(legOpts.hearth) ~= "table" then legOpts.hearth = nil end
+		end
+		local useLoop = ns.Loop and ns.Loop.Enabled()
+		local function plan(list, prevOrder)
+			if useLoop then return ns.Loop.Build(player, list) end
+			if useLegs then return ns.Legs.Build(player, list, prevOrder, legOpts) end
+			return Route.Build(player, list, prevOrder)
+		end
+		-- Hide low-value steps: which ones is settled once per change of your quests, level or
+		-- zone (the time to a step changes with every yard you walk), before the loop is planned.
+		local lowHidden = 0
+		if useLoop and QuestRouteDB.hideLowValue then
+			stops, lowHidden = ns.LoopWithoutLow(player, stops)
+		end
+		local route, total = plan(stops, prev)
+		ns.XP.Annotate(route)
+		local nc = 0
+		for _, s in ipairs(route) do if s.classFirst then nc = nc + 1 end end
+		pipe.classFirst = nc
+		-- optionally drop steps that are poor XP for the time (never turn-ins: those are free XP)
+		if QuestRouteDB.hideLowValue and not useLoop then
 			local kept = {}
-			for _, s in ipairs(stops) do
-				if s.stepType ~= "ACCEPT" or ns.PickupLevelOK(s.level, nil, ns.QuestDB and ns.QuestDB.IsMyClassQuest and ns.QuestDB.IsMyClassQuest(s.questID)) then kept[#kept + 1] = s end
+			for _, s in ipairs(route) do
+				local drop = s.lowValue and s.stepType ~= "TURNIN" and not s.selectFirst
+				if drop then lowHidden = lowHidden + 1 else kept[#kept + 1] = s end
 			end
-			stops = kept
-			-- with low-value steps hidden the first plan is a trial: only the final one is kept,
-			-- or the planner would see a different quest set every update and re-plan each time
-			route, total = planLoop(stops, QuestRouteDB.hideLowValue and true or nil)
-			lowHidden = 0
-			if QuestRouteDB.hideLowValue then
-				local kept = {}
-				for _, s in ipairs(route) do
-					local drop = s.lowValue and s.stepType ~= "TURNIN" and not s.selectFirst
-					if drop then lowHidden = lowHidden + 1 else kept[#kept + 1] = s end
-				end
-				if lowHidden > 0 then route, total = planLoop(kept) elseif ns.Route.CommitLoop then ns.Route.CommitLoop() end
-			end
-			local nc = 0
-			for _, s in ipairs(route) do if s.classFirst then nc = nc + 1 end end
-			pipe.classFirst = nc
+			if lowHidden > 0 then route, total = plan(kept, route); ns.XP.Annotate(route) end
+		end
+		pipe.lowHidden = lowHidden
+		-- 1.15.2: park red / unsourced-item / above-level class steps, ready turn-ins first.
+		if not useLoop and ns.Route and ns.Route.Settle then
+			local total0 = total
+			route = ns.Route.Settle(player, route)
+			local _, t2 = ns.Route.Annotate(player, route)
+			total = t2 or total0
 			for _, s in ipairs(route) do
 				if s.parked == "gather" then s.secs, s.xph, s.lowValue = nil, nil, nil end
 			end
-			pipe.lowHidden = lowHidden
-			pipe.loopWhy = ns.Route._lastLoopWhy
-		else
-			local useLegs = ns.Legs and ns.Legs.Enabled()
-			local legOpts
-			if useLegs then
-				legOpts = {
-					hearth = ns.Travel and ns.Travel.Hearth and select(2, pcall(ns.Travel.Hearth)) or nil,
-					zoneOffersFn = getZoneOffers,
-				}
-				if type(legOpts.hearth) ~= "table" then legOpts.hearth = nil end
+		end
+		-- 1.17.0: detour catch-up parking, mid-zone resync, and anti-thrash hysteresis.
+		if useLoop then pendingMidZoneSnap = false
+		elseif ns.Resync then
+			local r1, nCatch = ns.Resync.CatchUpPark(player, route)
+			if nCatch and nCatch > 0 then route = r1 end
+			if ns.Resync.ZoneStay then
+				local rz, zChg = ns.Resync.ZoneStay(player, route)
+				if zChg then route = rz end
 			end
-			local function plan(list, prevOrder)
-				if useLegs then return ns.Legs.Build(player, list, prevOrder, legOpts) end
-				return Route.Build(player, list, prevOrder)
+			if pendingMidZoneSnap then
+				pendingMidZoneSnap = false
+				local r2 = ns.Resync.MidZoneSnap(player, route)
+				if r2 then route = r2 end
+			elseif prev and #prev > 0 then
+				local r3 = ns.Resync.ApplyHysteresis(player, prev, route)
+				if r3 then route = r3 end
 			end
-			route, total = plan(stops, prev)
-			ns.XP.Annotate(route)
-			local nc = 0
-			for _, s in ipairs(route) do if s.classFirst then nc = nc + 1 end end
-			pipe.classFirst = nc
-			-- optionally drop steps that are poor XP for the time (never turn-ins: those are free XP)
-			lowHidden = 0
-			if QuestRouteDB.hideLowValue then
-				local kept = {}
-				for _, s in ipairs(route) do
-					local drop = s.lowValue and s.stepType ~= "TURNIN" and not s.selectFirst
-					if drop then lowHidden = lowHidden + 1 else kept[#kept + 1] = s end
-				end
-				if lowHidden > 0 then route, total = plan(kept, route); ns.XP.Annotate(route) end
+			-- 1.17.1: quests on the watch list lead, within the current zone and within
+			-- the out-of-zone part. Runs last so hysteresis cannot undo it.
+			if ns.Resync.WatchedFirst then
+				local r4 = ns.Resync.WatchedFirst(player, route)
+				if r4 then route = r4 end
 			end
-			pipe.lowHidden = lowHidden
-			-- 1.15.2: park red / unsourced-item / above-level class steps, ready turn-ins first.
-			if ns.Route and ns.Route.Settle then
-				local total0 = total
-				route = ns.Route.Settle(player, route)
-				local _, t2 = ns.Route.Annotate(player, route)
-				total = t2 or total0
-				for _, s in ipairs(route) do
-					if s.parked == "gather" then s.secs, s.xph, s.lowValue = nil, nil, nil end
-				end
-			end
-			-- 1.17.0: detour catch-up parking, mid-zone resync, and anti-thrash hysteresis.
-			if ns.Resync then
-				local r1, nCatch = ns.Resync.CatchUpPark(player, route)
-				if nCatch and nCatch > 0 then route = r1 end
-				if ns.Resync.ZoneStay then
-					local rz, zChg = ns.Resync.ZoneStay(player, route)
-					if zChg then route = rz end
-				end
-				if pendingMidZoneSnap then
-					pendingMidZoneSnap = false
-					local r2 = ns.Resync.MidZoneSnap(player, route)
-					if r2 then route = r2 end
-				elseif prev and #prev > 0 then
-					local r3 = ns.Resync.ApplyHysteresis(player, prev, route)
-					if r3 then route = r3 end
-				end
-				-- 1.17.1: quests on the watch list lead, within the current zone and within
-				-- the out-of-zone part. Runs last so hysteresis cannot undo it.
-				if ns.Resync.WatchedFirst then
-					local r4 = ns.Resync.WatchedFirst(player, route)
-					if r4 then route = r4 end
-				end
-			end
-			-- 1.18.0: objectives, then turn-ins, then pick-ups, then repeat (last word on order)
-			if QuestRouteDB.batch ~= false and ns.Route and ns.Route.Batch then
-				local rb, changed = ns.Route.Batch(player, route)
-				if changed then
-					route = rb
-					local _, t3 = ns.Route.Annotate(player, route)
-					total = t3 or total
-				end
+			-- 1.17.4: ready turn-ins that are not near you wait for the open objectives here.
+			local r5, bChg = ns.Resync.BatchTurnIns(player, route)
+			if bChg then
+				route = r5
+				local _, t5 = ns.Route.Annotate(player, route)
+				total = t5 or total
 			end
 		end
+		-- nothing left to do in this zone: lead with the best trip to another one
+		local trip
+		if ns.Trips and QuestRouteDB.trips and QuestRouteDB.zoneFilter ~= false then
+			route, trip = ns.Trips.Lead(player, route, preZoneStops, inLog)
+			if trip then
+				ns.XP.Annotate(route)
+				local _, t4 = ns.Route.Annotate(player, route)
+				total = t4 or total
+			end
+		end
+		pipe.trip = trip and trip.id or nil
 		local secs, xp = 0, 0
 		for _, s in ipairs(route) do
 			secs = secs + (s.secs or 0)
 			if s.stepType == "TURNIN" or (s.stepType == "DO") then xp = xp + (s.xp or 0) end
 		end
 		local pickups
-		if (QuestRouteDB.planner or "loop") == "loop" and QuestRouteDB.pickupSuggest ~= false then
+		if useLoop and QuestRouteDB.pickupSuggest ~= false and not Route.LogFull() then
 			pickups = ns.HubPickups(player, inLog)
 			-- a pick-up that is already a route step (nothing in your log here, so the route
 			-- leads with this hub's pick-ups) is not listed a second time
@@ -514,11 +496,12 @@ end
 -- leg's "pick up everything at the hub". Same rules as the route's own pick-ups
 -- (Discover: class, race, level colour, prerequisites, skips, dungeon toggle).
 -- Called lazily by Legs, only when a leg is planned or re-planned.
-function ns.ZoneOfferStops(player, inLog)
+-- mapID: another zone (default: the one you are in).
+function ns.ZoneOfferStops(player, inLog, mapID)
 	local out = {}
 	if not (player and ns.Discover and ns.Discover.AvailableInZone) then return out end
 	if not (QuestRouteDB and QuestRouteDB.acceptSteps) then return out end
-	local ok, list = pcall(ns.Discover.AvailableInZone, player, inLog)
+	local ok, list = pcall(ns.Discover.AvailableInZone, player, inLog, mapID)
 	if not ok or type(list) ~= "table" then return out end
 	for _, c in ipairs(list) do
 		if c.point then
@@ -531,6 +514,13 @@ function ns.ZoneOfferStops(player, inLog)
 		end
 	end
 	return out
+end
+
+-- Forget the planned order (settings changed, or a new character).
+function ns.ResetPlans()
+	if ns.Legs and ns.Legs.Reset then ns.Legs.Reset() end
+	if ns.Trips then ns.Trips.Reset() end
+	if ns.Loop then ns.Loop.Reset() end
 end
 
 -- 1.20.0: quests to pick up at the hub you stand in (quest givers within PICKUP_HUB_YD),
@@ -556,6 +546,29 @@ function ns.PickupLevelOK(ql, lvl, classQuest)
 	if classQuest and above < 2 then above = 2 end
 	return ql >= lvl - below and ql <= lvl + above
 end
+local lowSets, lowN = {}, 0 -- situation -> { questID = true }
+function ns.LoopWithoutLow(player, stops)
+	local sel = ns.Select and ns.Select.GetQuestID and ns.Select.GetQuestID() or nil
+	local keys = {}
+	for i, s in ipairs(stops) do keys[i] = tostring(s.questID) .. (s.stepType or "") end
+	table.sort(keys)
+	local sig = tostring(player and player.zoneID) .. "|" .. tostring(ns.XP.PlayerLevel()) .. "|" .. table.concat(keys, ",")
+	local low = lowSets[sig]
+	if not low then
+		local ids = {}
+		local route = ns.Loop.Probe(player, stops)
+		ns.XP.Annotate(route)
+		for _, s in ipairs(route) do if s.lowValue and s.stepType ~= "TURNIN" and s.questID then ids[s.questID] = true end end
+		if lowN >= 16 then lowSets, lowN = {}, 0 end
+		low, lowSets[sig], lowN = ids, ids, lowN + 1
+	end
+	local out, n = {}, 0
+	for _, s in ipairs(stops) do
+		if low[s.questID] and s.stepType ~= "TURNIN" and s.questID ~= sel then n = n + 1 else out[#out + 1] = s end
+	end
+	return out, n
+end
+
 function ns.HubPickups(player, inLog)
 	local out = {}
 	if not (player and ns.Discover and ns.Discover.Candidates) then return out end
@@ -589,9 +602,7 @@ end
 
 -- Everything QuestRoute remembers only for the current session.
 function ns.ResetSession()
-	if ns.Legs and ns.Legs.Reset then ns.Legs.Reset() end
-	if ns.Route and ns.Route.ResetLoop then ns.Route.ResetLoop() end
-	if ns.Route and ns.Route.ResetTurninCache then ns.Route.ResetTurninCache() end
+	ns.ResetPlans()
 	if ns.Select and ns.Select.Clear then pcall(ns.Select.Clear, "session") end
 	if Data.ResetCaches then Data.ResetCaches() end
 	if Data.ResetObjectiveCache then Data.ResetObjectiveCache() end
@@ -750,6 +761,12 @@ local function applyDefaults()
 		end
 		local qr = QuestRouteDB.objTracker ~= "blizzard"
 		QuestRouteDB.objList, QuestRouteDB.hideBlizzTracker = qr, qr
+	end
+	-- The Modern theme of a test build is gone: its players get the default look.
+	if QuestRouteDB.theme == "modern" then QuestRouteDB.theme = "native" end
+	-- Earlier versions saved pick-up steps as on: off once, then the player's choice is kept.
+	if not QuestRouteDB.logOnlyOnce then
+		QuestRouteDB.acceptSteps, QuestRouteDB.trips, QuestRouteDB.logOnlyOnce = false, false, true
 	end
 	for k, v in pairs(DEFAULTS) do if QuestRouteDB[k] == nil then QuestRouteDB[k] = v end end
 	-- 1.5: the old default theme was "blue". First time we see a 1.4 saved var, switch it
@@ -1163,7 +1180,7 @@ local function bindSlash()
 			D().minimapPins = onoff(rest, D().minimapPins); say("minimap pins", D().minimapPins)
 		end
 	end)
-	C.Bind("accept", function(rest) D().acceptSteps = onoff(rest, D().acceptSteps); say("Accept steps", D().acceptSteps); ns.RequestUpdate(0, true) end)
+	C.Bind("accept", function(rest) if rest ~= "status" then D().acceptSteps = onoff(rest, D().acceptSteps) end say("quests to pick up in the route", D().acceptSteps); ns.ResetPlans(); ns.RequestUpdate(0, true) end)
 	C.Bind("item", function(rest)
 		if rest == "reset" then ns.Item.ResetPosition(); print_("item button position reset.")
 		else D().itemButton = onoff(rest, D().itemButton); say("quest item button", D().itemButton); ns.Item.Update() end
@@ -1385,9 +1402,21 @@ local function bindSlash()
 		end
 		ns.Tips.RefreshPlates()
 	end)
-	C.Bind("batch", function(rest)
-		if rest ~= "status" then D().batch = onoff(rest, D().batch ~= false) end
-		say("batch order (all objectives, then all turn-ins, then new pick-ups, then repeat)", D().batch ~= false)
+	C.Bind("noxp", function(rest)
+		if rest ~= "status" then D().parkNoXP = onoff(rest, D().parkNoXP ~= false) end
+		say("no-XP pick-ups (holiday, reputation and repeatable quests) at the bottom", D().parkNoXP ~= false)
+		if ns.Legs then ns.Legs.Reset() end
+		ns.RequestUpdate(0, true)
+	end)
+	C.Bind("trips", function(rest)
+		if rest ~= "status" then D().trips = onoff(rest, D().trips == true) end
+		say("next zone when this one is done", D().trips == true)
+		if ns.Trips then ns.Trips.Reset() end
+		ns.RequestUpdate(0, true)
+	end)
+	C.Bind("far", function(rest)
+		if rest ~= "status" then D().parkFar = onoff(rest, D().parkFar ~= false) end
+		say("long trips for little XP at the bottom", D().parkFar ~= false)
 		if ns.Legs then ns.Legs.Reset() end
 		ns.RequestUpdate(0, true)
 	end)
@@ -1397,14 +1426,10 @@ local function bindSlash()
 		if rest ~= "status" then QuestRouteDB.arrow.fadeInArea = onoff(rest, QuestRouteDB.arrow.fadeInArea ~= false) end
 		say("fade the arrow inside the objective area", QuestRouteDB.arrow.fadeInArea ~= false)
 	end)
-	C.Bind("planner", function(rest)
-		if rest == "loop" or rest == "classic" then
-			D().planner = rest
-			if ns.Legs then ns.Legs.Reset() end
-			if ns.Route and ns.Route.ResetLoop then ns.Route.ResetLoop() end
-			ns.RequestUpdate(0, true)
-		end
-		print_("planner: " .. (D().planner or "loop") .. "  (loop: your log's objectives as one trip per hub, turn-ins together, pick-ups suggested; classic: the 1.18 planner)")
+	C.Bind("pickups", function(rest)
+		if rest ~= "status" then D().pickupSuggest = onoff(rest, D().pickupSuggest ~= false) end
+		say("PICK UP HERE box (quests offered around you, never route steps)", D().pickupSuggest ~= false)
+		ns.RequestUpdate(0, true)
 	end)
 	C.Bind("hub", function(rest) D().hubFirst = onoff(rest, D().hubFirst); say("finish town turn-ins and pick-ups first", D().hubFirst); ns.RequestUpdate(0, true) end)
 	C.Bind("legs", function(rest)

@@ -148,7 +148,7 @@ local function selectedID()
 end
 
 local SETTINGS = { "classFirst", "hubFirst", "difficulty", "routeBand", "showDungeon", "showRed", "zoneFilter",
-	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue" }
+	"acceptSteps", "maxOffers", "selectFirst", "colorFloor", "hideLowValue", "parkNoXP", "parkFar" }
 local function settingsSig()
 	local D = QuestRouteDB or {}
 	local parts = {}
@@ -546,6 +546,12 @@ local function augment(list, byKey, anchor, offers)
 	return n
 end
 
+local function logSize(inLog)
+	local n = 0
+	if type(inLog) == "table" then for _ in pairs(inLog) do n = n + 1 end end
+	return n
+end
+
 local function newLeg(player, list, level, opts, classSet, byKey, offers)
 	local anchor, kind = chooseAnchor(player, list, level)
 	if not anchor then return nil end
@@ -640,12 +646,31 @@ function Legs.Build(player, stops, prevOrder, opts)
 	local offers = opts.zoneOffers
 	if offers == nil and opts.zoneOffersFn then
 		local z = player and player.zoneID
-		if state.offers == nil or progressed or state.offersZone ~= z then
+		-- 1.18.1: a quest accepted without a located step (no known objective area) is no
+		-- progress to detectProgress, so the quest log's size is part of the cache key too.
+		local nLog = logSize(opts.inLog)
+		if state.offers == nil or progressed or fresh or state.offersZone ~= z or state.offersLog ~= nLog then
 			local ok, v = pcall(opts.zoneOffersFn)
 			state.offers = (ok and type(v) == "table") and v or {}
-			state.offersZone = z
+			state.offersZone, state.offersLog = z, nLog
 		end
 		offers = state.offers
+	end
+	-- Never offer a pick-up for a quest that is already in the log.
+	if opts.inLog and type(offers) == "table" then
+		local kept, drop = {}, false
+		for _, o in ipairs(offers) do
+			if o.questID and opts.inLog[o.questID] then drop = true else kept[#kept + 1] = o end
+		end
+		if drop then offers = kept end
+		if drop then
+			local l2 = {}
+			for _, s in ipairs(list) do
+				if s.stepType == "ACCEPT" and s.questID and opts.inLog[s.questID] then byKey[key(s)] = nil
+				else l2[#l2 + 1] = s end
+			end
+			list = l2
+		end
 	end
 	if #list == 0 then
 		-- keep the leg: stepping over a zone border and back must not restart it.

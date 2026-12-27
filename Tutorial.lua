@@ -17,7 +17,7 @@ local QUICKSTART_PAGES = {
 		id = "qs_welcome",
 		title = "Welcome to QuestRoute",
 		target = "guide",
-		text = "QuestRoute builds a live route from your quest log: follow the NOW step and arrow, glance at the muted While You're Here strip for quick nearby detours, and follow the bright active leg on your map.\n\nLeft-click a step to focus it, right-click for quest options, or Shift-click to skip.",
+		text = "QuestRoute builds a live route from your quest log: follow the NOW step and arrow, take the quests listed under PICK UP HERE if you want them, and follow the bright active leg on your map.\n\nLeft-click a step to focus it, right-click for quest options, or Shift-click to skip.",
 	},
 	{
 		id = "qs_options",
@@ -92,7 +92,7 @@ PAGES = {
 		id = "class",
 		title = "Class quests and travel",
 		target = "guide",
-		text = "A quest for your class leads the route when its next step is in your zone and you are the level for it. It never pulls you out of the zone, and never offers another class’s quests. /qroute classfirst.\n\nThe guide also suggests a zone about three levels below you (Relaxed, the default) so kills and turn-ins stay manageable. /qroute difficulty relaxed||normal||challenging changes how hard you want your questing: Normal is about 1–2 levels below you or at your level, Challenging is at or a little above. The suggestion is in the guide footer and is used when ordering quests (your selected quest and your class quests still come first).\n\nFor long legs, QuestRoute can suggest flights you have learned, boats, zeppelins, the tram, lifts, portals and your hearth. Walking times use Shortest Path Forever’s public API, or Polestar, when one of those is installed. /qroute travel, /qroute paths.",
+		text = "The route is only the quests in your log for the zone you are in, ordered so the whole walk is as short as possible. PICK UP HERE lists quests offered around you; they join the route when you accept them.\n\nThe guide also suggests a zone about three levels below you (Relaxed, the default) so kills and turn-ins stay manageable. /qroute difficulty relaxed||normal||challenging changes how hard you want your questing: Normal is about 1–2 levels below you or at your level, Challenging is at or a little above. The suggestion is in the guide footer. A quest you select yourself always comes first.\n\nFor long legs, QuestRoute can suggest flights you have learned, boats, zeppelins, the tram, lifts, portals and your hearth. Walking times use Shortest Path Forever’s public API, or Polestar, when one of those is installed. /qroute travel, /qroute paths.",
 	},
 	{
 		id = "look",
@@ -104,7 +104,7 @@ PAGES = {
 		id = "menu",
 		title = "Menu, options and commands",
 		target = "minimap",
-		text = "Right-click the minimap button for a menu of common toggles (the menu opens beside the button). /qroute config opens the options panel (settings are split into tabs: General, Map & Arrow, Quests, Nameplates, Automation and Advanced); /qroute help and /qroute commands list every slash command. /qroute difficulty relaxed||normal||challenging sets how hard you want your quests, and the guide footer shows a suggested zone.\n\nType /qroute tutorial any time to see this tour again. That’s everything — click Finish, or Skip tutorial, when you are ready to play.",
+		text = "Right-click the minimap button for a menu of common toggles (the menu opens beside the button). /qroute config opens the options panel (settings are split into tabs: General, Map & Arrow, Quests, Nameplates, Automation and Advanced); /qroute help and /qroute commands list every slash command. /qroute difficulty relaxed||normal||challenging sets how hard you want your quests, and the guide footer shows a suggested zone.\n\nIf a quest you already finished, or one you cannot take, shows up in the guide, open the Options window (/qroute config), go to the Quests tab and click Refresh route.\n\nType /qroute tutorial any time to see this tour again. That’s everything — click Finish, or Skip tutorial, when you are ready to play.",
 	},
 }
 

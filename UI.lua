@@ -463,6 +463,7 @@ function UI.ApplyFonts()
 			if f.SetShadowOffset then pcall(f.SetShadowOffset, f, 1, -1) end
 		end
 	end
+	if UI._reuseFonts then UI._reuseFonts() end
 end
 
 local function flagList(flags)
@@ -497,7 +498,9 @@ local function applyTextStyle(fs)
 end
 UI.ApplyTextStyle = applyTextStyle
 
+local fontUsers = setmetatable({}, { __mode = "k" }) -- font string -> font name
 local function useFont(fs, name)
+	fontUsers[fs] = name
 	local f = fontObj(name)
 	if f and fs.SetFontObject then fs:SetFontObject(f) end
 	applyTextStyle(fs)
@@ -505,7 +508,22 @@ local function useFont(fs, name)
 	if name == "Muted" then local c = mutedInk(); ns.Compat.SetTextColor(fs, c[1], c[2], c[3], 1) end
 end
 
+-- applyTextStyle gives each string its own SetFont, which cuts it off from the font object:
+-- a new size or font has to be set on every string again.
+function UI._reuseFonts()
+	for fs, name in pairs(fontUsers) do useFont(fs, name) end
+end
+
+-- Tallest footer: 56 px at normal sizes, five lines of text with a larger font.
+local function footerMax()
+	local sm = sizes.small
+	return sm <= 11 and 56 or 5 * math.ceil(sm * 1.25) + 8
+end
+
 local function metrics() return sizes.small + 2, sizes.name + 3 end -- line height, title height
+
+-- Height of a one-line row or label: as designed, taller when the font is larger.
+local function rowH(base) return math.max(base, math.ceil(sizes.small * 1.25) + 3) end
 
 function UI.IsMinimized()
 	if QuestRouteCharDB and QuestRouteCharDB.minimized ~= nil then
@@ -891,6 +909,7 @@ local function layoutChrome()
 	if frame.scroll then frame.scroll:SetShown(not mini) end
 	if frame.sep then frame.sep:SetShown(not mini) end
 	if frame.nearby then frame.nearby:SetShown(not mini) end
+	if frame.sb and mini then frame.sb:Hide() end
 	if frame.grip then frame.grip:SetShown(not mini and not (QuestRouteDB and QuestRouteDB.locked)) end
 	if frame.footer and mini then frame.footer:SetShown(false) end
 	for _, bar in ipairs({ frame.xpPlan, frame.xpBar }) do
@@ -1069,7 +1088,7 @@ function UI.UpdateScrollBar()
 	if not (frame and frame.sb and frame.scroll and frame.content) then return end
 	local sh = frame.scroll.GetHeight and frame.scroll:GetHeight()
 	local ch = frame.content.GetHeight and frame.content:GetHeight()
-	if type(sh) ~= "number" or type(ch) ~= "number" or ch <= sh + 1 then
+	if UI.IsMinimized() or type(sh) ~= "number" or type(ch) ~= "number" or ch <= sh + 1 then
 		frame.sb:Hide()
 		return
 	end
@@ -1292,6 +1311,13 @@ end
 
 -- Body lines: objective counts (done ones greyed), travel hint, location + source, XP/time.
 local SOURCE_TAG = { learned = " |cff999999(learned)|r", forever = " |cff999999(Forever data)|r" }
+-- Why a step waits at the bottom of the list.
+local PARKED_TEXT = {
+	gather = "|cffaaaaaagather separately|r", logfull = "|cffaaaaaaquest log full|r",
+	hostile = "|cffff6666in an enemy city|r", away = "|cffaaaaaaother zone|r",
+	low = "|cffaaaaaabelow your level|r", failed = "|cffff6666failed: abandon it to try again|r",
+	far = "|cffaaaaaalong trip, little XP|r", noxp = "|cffaaaaaano XP (event / repeatable)|r",
+}
 local TAG_TEXT = { dungeon = "|cffff9933[Dungeon]|r", raid = "|cffff6633[Raid]|r", group = "|cffffcc33[Group]|r", elite = "|cffffcc33[Elite]|r" }
 
 local function xpLine(s)
@@ -1302,7 +1328,7 @@ local function xpLine(s)
 	if s.xph then parts[#parts + 1] = "|c" .. PAL.HEX.muted .. "(" .. ns.XP.Format(s.xph / 1000) .. "k/h)|r" end
 	if s.tag and TAG_TEXT[s.tag] then parts[#parts + 1] = TAG_TEXT[s.tag] end
 	if s.lowValue then parts[#parts + 1] = "|cffff9933low value|r" end
-	if s.parked == "gather" then parts[#parts + 1] = "|cffaaaaaagather separately|r" end
+	if s.parked and PARKED_TEXT[s.parked] then parts[#parts + 1] = PARKED_TEXT[s.parked] end
 	if #parts == 0 then return nil end
 	return table.concat(parts, "  ")
 end
@@ -1335,7 +1361,7 @@ local function cleanMetaLine(s, player)
 	if not QuestRouteDB.compact then
 		if s.tag and TAG_TEXT[s.tag] then tags[#tags + 1] = TAG_TEXT[s.tag] end
 		if s.lowValue then tags[#tags + 1] = "|cffff9933low value|r" end
-		if s.parked == "gather" then tags[#tags + 1] = "|cffaaaaaagather separately|r" end
+		if s.parked and PARKED_TEXT[s.parked] then tags[#tags + 1] = PARKED_TEXT[s.parked] end
 	end
 	if #tags > 0 then line = line .. (line ~= "" and "  " or "") .. table.concat(tags, "  ") end
 	return line ~= "" and line or nil
@@ -2217,12 +2243,13 @@ local function layoutObjectives(y, cw, lineH, titleH, st, cur)
 		h:ClearAllPoints()
 		h:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
 		h:SetPoint("RIGHT", frame.content, "RIGHT", 0, 0)
+		h:SetHeight(rowH(16))
 		h.text:SetText(label)
 		local ink = greenInk or inkOf()
-		ns.Compat.SetTextColor(h.text, ink[1], ink[2], ink[3], 1)
 		useFont(h.text, "Link")
+		ns.Compat.SetTextColor(h.text, ink[1], ink[2], ink[3], 1)
 		h:Show()
-		y = y + 16
+		y = y + rowH(16)
 		return h
 	end
 
@@ -2507,7 +2534,7 @@ function UI.Refresh(forceScroll, keepScroll)
 		m:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
 		m:SetPoint("RIGHT", frame.content, "RIGHT", 0, 0)
 		local clean = isClean()
-		local mh = clean and CLEAN_MINI_H or MINI_H
+		local mh = rowH(clean and CLEAN_MINI_H or MINI_H)
 		m:SetHeight(mh)
 		m.text:ClearAllPoints()
 		m.text:SetPoint("LEFT", PADX + (clean and 22 or 16), 0)
@@ -2561,7 +2588,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			frame.nowLabel:SetText("NOW")
 			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.nowLabel, c[1], c[2], c[3], 1) end
 			frame.nowLabel:Show()
-			y = y + 16
+			y = y + rowH(16)
 		else
 			frame.nowLabel:SetText(""); frame.nowLabel:Hide()
 		end
@@ -2617,7 +2644,7 @@ function UI.Refresh(forceScroll, keepScroll)
 	if ns.Item and ns.Item.Update then pcall(ns.Item.Update) end
 
 	-- 1.20.0: quests to pick up at the hub you stand in (suggestions, not route steps).
-	local loopPlanner = (QuestRouteDB.planner or "loop") == "loop"
+	local loopPlanner = ns.Loop and ns.Loop.Enabled()
 	local pickups = (not collapsed and loopPlanner) and st.pickups or nil
 	if frame.pickLabel then
 		if pickups and #pickups > 0 then
@@ -2627,7 +2654,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			frame.pickLabel:SetText("PICK UP HERE")
 			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.pickLabel, c[1], c[2], c[3], 1) end
 			frame.pickLabel:Show()
-			y = y + 16
+			y = y + rowH(16)
 			for _, s in ipairs(pickups) do putMini({ stop = s, pickup = true }) end
 		else
 			frame.pickLabel:SetText(""); frame.pickLabel:Hide()
@@ -2653,7 +2680,7 @@ function UI.Refresh(forceScroll, keepScroll)
 			frame.nextLabel:SetText((nRoute == 0) and "NO LOCATION" or "NEXT")
 			do local c = isClean() and CLEAN.dim or mutedInk(); ns.Compat.SetTextColor(frame.nextLabel, c[1], c[2], c[3], 1) end
 			frame.nextLabel:Show()
-			y = y + 16
+			y = y + rowH(16)
 		end
 		-- Remaining steps (the all-objectives list): by zone, easiest first.
 		-- Group once (SortObjectives would group again) and flatten for the cap.
@@ -2688,6 +2715,7 @@ function UI.Refresh(forceScroll, keepScroll)
 				h:ClearAllPoints()
 				h:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
 				h:SetPoint("RIGHT", frame.content, "RIGHT", 0, 0)
+				h:SetHeight(rowH(16))
 				local mark = foldedZones[g.key] and "+" or "-"
 				local label = string.format("%s  %s  (%d)", mark, g.name or "?", g.count or #g.items)
 				h.text:SetText(label)
@@ -2695,7 +2723,7 @@ function UI.Refresh(forceScroll, keepScroll)
 				local ink = isClean() and CLEAN.sub or ((spec() and spec().head) or PAL.gold)
 				ns.Compat.SetTextColor(h.text, ink[1], ink[2], ink[3], 1)
 				h:Show()
-				y = y + 16
+				y = y + rowH(16)
 				if not foldedZones[g.key] then
 					for _, it in ipairs(visible) do putMini(it) end
 				end
@@ -2706,6 +2734,7 @@ function UI.Refresh(forceScroll, keepScroll)
 		if #nextList > limit then
 			frame.more:ClearAllPoints()
 			frame.more:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
+			frame.more:SetHeight(rowH(MINI_H))
 			local extra = #nextList - limit
 			if isClean() then
 				frame.more.label:ClearAllPoints()
@@ -2720,7 +2749,7 @@ function UI.Refresh(forceScroll, keepScroll)
 				ns.Compat.SetTextColor(frame.more.label, ink[1], ink[2], ink[3], 1)
 			end
 			frame.more:Show()
-			y = y + MINI_H
+			y = y + rowH(MINI_H)
 		end
 	elseif frame.nextLabel then
 		frame.nextLabel:SetText(""); frame.nextLabel:Hide()
@@ -2764,6 +2793,8 @@ function UI.Refresh(forceScroll, keepScroll)
 			footer = "Quests hidden: expand your quest log headers"
 		elseif (st.quests and #st.quests == 0) then
 			footer = "Quest log is empty."
+		elseif QuestRouteDB.zoneFilter ~= false and ns.Data.InInstance() then
+			footer = "No steps in here. Your route is back when you leave."
 		elseif QuestRouteDB.zoneFilter ~= false then
 			footer = "No quests in this zone"
 		else
@@ -2784,7 +2815,7 @@ function UI.Refresh(forceScroll, keepScroll)
 	-- and the plain suggestion when there is nothing to do here.
 	local sugLine
 	if ns.Zones and ns.Zones.AdviceLine then sugLine = ns.Zones.AdviceLine() end
-	if not sugLine and (nRoute + nUnknown) == 0 and ns.Zones and ns.Zones.Line then sugLine = ns.Zones.Line() end
+	if not sugLine and (nRoute + nUnknown) == 0 and ns.Zones and ns.Zones.Line and not ns.Data.InInstance() then sugLine = ns.Zones.Line() end
 	if sugLine == "" then sugLine = nil end
 	if sugLine and (nRoute + nUnknown) > 0 then
 		footer = joinSuggested(footer, sugLine)
@@ -2801,8 +2832,8 @@ function UI.Refresh(forceScroll, keepScroll)
 		frame.footer:SetText(msg)
 		frame.footer:SetShown(not UI.IsMinimized())
 		frameFooterHeight = measureTextHeight(frame.footer, (msg:find("\n", 1, true) and 30 or 18)) + 8
-		if frameFooterHeight < 20 then frameFooterHeight = 20 end
-		if frameFooterHeight > 56 then frameFooterHeight = 56 end
+		if frameFooterHeight < 26 then frameFooterHeight = 26 end
+		frameFooterHeight = math.min(frameFooterHeight, footerMax())
 	else
 		frame.footer:SetText(footer)
 		frame.footer:SetShown((not UI.IsMinimized()) and not emptyState)
@@ -2810,8 +2841,8 @@ function UI.Refresh(forceScroll, keepScroll)
 			frameFooterHeight = 20
 		else
 			frameFooterHeight = measureTextHeight(frame.footer, (footer:find("\n", 1, true) and 30 or 18)) + 8
-			if frameFooterHeight < 20 then frameFooterHeight = 20 end
-			if frameFooterHeight > 56 then frameFooterHeight = 56 end
+			if frameFooterHeight < 26 then frameFooterHeight = 26 end
+			frameFooterHeight = math.min(frameFooterHeight, footerMax())
 		end
 	end
 
